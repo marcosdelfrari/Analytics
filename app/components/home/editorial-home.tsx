@@ -425,7 +425,7 @@ export function EditorialHome() {
               aria-label="Fractal, início"
             >
               <Image
-                src="/lotuslogo.webp"
+                src="/lotusfractal.webp"
                 alt="Fractal"
                 width={28}
                 height={28}
@@ -1580,17 +1580,18 @@ export function EditorialHome() {
       <footer className="border-t border-[#EAEAEA] bg-white">
         <div className="mx-auto flex max-w-[1320px] flex-col items-center justify-between gap-5 px-5 py-8 text-[12.5px] text-[#6B7280] sm:px-6 md:flex-row lg:px-8">
           <div className="flex flex-wrap items-center justify-center gap-3 md:justify-start">
-            <Link href="/" className="inline-flex items-center gap-2 text-[#111111]">
+            <Link
+              href="/"
+              className="inline-flex items-center text-[#111111]"
+              aria-label="Fractal"
+            >
               <Image
-                src="/lotuslogo.webp"
+                src="/lotusfractal.webp"
                 alt="Fractal"
-                width={20}
-                height={20}
-                className="h-5 w-5 invert"
+                width={24}
+                height={24}
+                className="h-6 w-6 invert"
               />
-              <span className={`${editorialSerif.className} text-xl leading-none`}>
-                Fractal
-              </span>
             </Link>
             <span aria-hidden="true" className="text-[#D1D5DB]">
               ·
