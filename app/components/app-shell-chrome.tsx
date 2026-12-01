@@ -86,8 +86,6 @@ export function AppShellChrome({
     authEnabled && sessionMode ? sessionMode : shellModeFromPathname(pathname);
   const sections = navSectionsForMode(mode, navContext);
   const homeHref = "/dashboard";
-  const showLotusPartner =
-    !authEnabled || Boolean(navContext?.lotusPartner || navContext?.platformAdmin);
 
   const toggleSidebar = () => setSidebarCollapsed((prev) => !prev);
 
@@ -108,11 +106,7 @@ export function AppShellChrome({
                 : "h-14 flex-row items-center justify-between px-4"
             }`}
           >
-            <BrandMark
-              compact={sidebarCollapsed}
-              fractalOnly={sidebarCollapsed || !showLotusPartner}
-              href={homeHref}
-            />
+            <BrandMark compact={sidebarCollapsed} href={homeHref} />
             <button
               type="button"
               onClick={toggleSidebar}
@@ -147,12 +141,7 @@ export function AppShellChrome({
           {children}
         </div>
 
-        <MobileAppNav
-          mode={mode}
-          navContext={navContext}
-          user={user}
-          showLotusPartner={showLotusPartner}
-        />
+        <MobileAppNav mode={mode} navContext={navContext} user={user} />
       </div>
     </SidebarContext.Provider>
   );

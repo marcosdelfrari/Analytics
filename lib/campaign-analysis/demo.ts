@@ -121,6 +121,25 @@ function demoTracking(): SiteTrackingAnalytics {
     byDevice: [],
     byBrowser: [],
     byAttribution: [],
+    topUtmCampaigns: [
+      {
+        label: DEMO_CAMPAIGN,
+        pageviews: 18,
+        conversions: 2,
+      },
+    ],
+    topUtmTerms: [
+      {
+        label: "camisetas para formaturas",
+        pageviews: 14,
+        conversions: 2,
+      },
+      {
+        label: "lembrancinhas formandos",
+        pageviews: 9,
+        conversions: 1,
+      },
+    ],
     byPlatform: {
       google: {
         attribution: [

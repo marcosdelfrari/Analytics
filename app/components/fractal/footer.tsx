@@ -15,15 +15,14 @@ export function FractalFooter() {
     <footer className="border-t border-border bg-surface/30">
       <Reveal className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-3 lg:px-8">
         <div className="lg:col-span-1">
-          <Link href="/produto" className="inline-flex items-center gap-2">
+          <Link href="/produto" className="inline-flex items-center" aria-label="Fractal">
             <Image
-              src="/fractalbranco.webp"
+              src="/lotusfractal.webp"
               alt="Fractal"
               width={32}
               height={32}
-              className="h-8 w-8 rounded-full"
+              className="h-8 w-8"
             />
-            <span className="text-base font-thin tracking-wide">Fractal</span>
           </Link>
           <p className="mt-4 text-sm leading-6 text-muted-foreground">
             Trackeamento e atribuição de eventos para mídia paga. Parte do{" "}

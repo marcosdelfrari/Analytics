@@ -2,7 +2,6 @@ import { buildCampaignAnalysis } from "@/lib/campaign-analysis/build";
 import { mapContactHits } from "@/lib/campaign-analysis/contacts";
 import { getDemoCampaignAnalysis } from "@/lib/campaign-analysis/demo";
 import type { CampaignAnalysisView } from "@/lib/campaign-analysis/types";
-import { listCampaignAdsImports } from "@/lib/campaign-analysis-store";
 import {
   localDateKey,
   parseReportPeriod,
@@ -36,28 +35,14 @@ export async function loadCampaignAnalysis(input: {
     input.companyId,
     input.period,
   );
-  let imports: Awaited<ReturnType<typeof listCampaignAdsImports>> = [];
-  try {
-    imports = await listCampaignAdsImports(input.companyId);
-  } catch {
-    imports = [];
-  }
-
   const campaignOptions = site
     ? await listGoogleCampaignsFromHits(site.id, window)
     : [];
 
-  const importCampaigns = imports
-    .map((item) => item.campaignName)
-    .filter(Boolean);
-  const mergedOptions = [...new Set([...campaignOptions, ...importCampaigns])].sort(
-    (a, b) => a.localeCompare(b, "pt-BR"),
-  );
-
   const campaign =
-    input.campaign && mergedOptions.includes(input.campaign)
+    input.campaign && campaignOptions.includes(input.campaign)
       ? input.campaign
-      : mergedOptions[0] ?? imports[0]?.campaignName ?? "";
+      : campaignOptions[0] ?? "";
 
   const contacts =
     site && campaign
@@ -66,9 +51,9 @@ export async function loadCampaignAnalysis(input: {
         )
       : [];
 
-  const updatedAt = imports[0]?.updatedAt ?? null;
+  const updatedAt = null;
 
-  if (!campaign && imports.length === 0) {
+  if (!campaign) {
     return buildCampaignAnalysis({
       demo: false,
       campaign: "",
@@ -84,10 +69,11 @@ export async function loadCampaignAnalysis(input: {
   return buildCampaignAnalysis({
     demo: false,
     campaign,
-    campaignOptions: mergedOptions.length > 0 ? mergedOptions : campaign ? [campaign] : [],
+    campaignOptions:
+      campaignOptions.length > 0 ? campaignOptions : campaign ? [campaign] : [],
     trackingWindow: tracking?.range ?? window,
     tracking,
-    imports,
+    imports: [],
     contacts,
     updatedAt,
   });

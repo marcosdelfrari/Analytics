@@ -470,6 +470,74 @@ export async function listCampaignContactHits(
   return rows;
 }
 
+export type UtmHighlightRow = {
+  label: string;
+  pageviews: number;
+  conversions: number;
+};
+
+async function listTopUtmFieldFromHits(
+  siteId: string,
+  window: TrackingWindow,
+  field: "campaign" | "term",
+  limit: number,
+): Promise<UtmHighlightRow[]> {
+  const { from, to } = bounds(window);
+  const createdFrom = dateKeyToUtc(from);
+  const createdToExclusive = dateKeyToUtc(addDaysToKey(to, 1));
+  const sqlField =
+    field === "campaign" ? SQL_HIT_UTM_CAMPAIGN : SQL_HIT_UTM_TERM;
+  const emptyLabel = field === "campaign" ? "(sem campanha)" : "(sem termo)";
+
+  const rows = await prisma.$queryRawUnsafe<{
+    label: string;
+    pageviews: bigint;
+    conversions: bigint;
+  }[]>(
+    `SELECT
+      ${sqlField} AS label,
+      COUNT(*) FILTER (WHERE kind = 'pageview')::bigint AS pageviews,
+      COUNT(*) FILTER (WHERE ${SQL_HIT_CONVERSION})::bigint AS conversions
+    FROM tracking.mov_hit
+    WHERE site_id = $1
+      AND created_at >= $2
+      AND created_at < $3
+      AND ${sqlField} <> $4
+    GROUP BY 1
+    ORDER BY
+      COUNT(*) FILTER (WHERE ${SQL_HIT_CONVERSION}) DESC,
+      COUNT(*) FILTER (WHERE kind = 'pageview') DESC
+    LIMIT $5`,
+    siteId,
+    createdFrom,
+    createdToExclusive,
+    emptyLabel,
+    limit,
+  );
+
+  return rows.map((row) => ({
+    label: row.label,
+    pageviews: Number(row.pageviews),
+    conversions: Number(row.conversions),
+  }));
+}
+
+export function listTopUtmCampaignsFromHits(
+  siteId: string,
+  window: TrackingWindow,
+  limit = 8,
+) {
+  return listTopUtmFieldFromHits(siteId, window, "campaign", limit);
+}
+
+export function listTopUtmTermsFromHits(
+  siteId: string,
+  window: TrackingWindow,
+  limit = 8,
+) {
+  return listTopUtmFieldFromHits(siteId, window, "term", limit);
+}
+
 export async function listPathFlowBreakdown(
   siteId: string,
   window: TrackingWindow,

@@ -1,48 +1,60 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { AppShellMain } from "@/app/components/app-shell";
-import { CampaignAnalysisPanel } from "@/app/components/campaign-analysis-panel";
+import {
+  CampaignReportHub,
+  type AnalysisReportType,
+} from "@/app/components/campaign-report-hub";
 import { CampaignsLoadingFallback } from "@/app/components/loading-fallbacks";
-import { ReportPeriodSelect } from "@/app/components/report-period-select";
-import { isSystemAdminAccount } from "@/lib/access-roles";
+import { RefreshReportsButton } from "@/app/components/refresh-reports-button";
+import { loadClientAnalytics } from "@/lib/analytics";
 import {
   campaignAnalysisPeriodFromSearch,
   loadCampaignAnalysis,
 } from "@/lib/campaign-analysis/load";
-import { authEnabled } from "@/lib/auth-config";
 import { clientSubtitle, getClientPageContext } from "@/lib/client-page";
-import { userHasLotusPartnerAccess } from "@/lib/lotus-proposal";
+
+type CampaignsSearchParams = {
+  dias?: string;
+  de?: string;
+  ate?: string;
+  tipo?: string;
+  campanha?: string;
+};
+
+function parseReportType(raw?: string): AnalysisReportType {
+  if (raw === "google" || raw === "meta" || raw === "fractal") {
+    return raw;
+  }
+  return "fractal";
+}
 
 async function CampaignsPageContent({
   searchParams,
 }: {
-  searchParams: Promise<{ dias?: string; de?: string; ate?: string; campanha?: string }>;
+  searchParams: Promise<CampaignsSearchParams>;
 }) {
   await connection();
   const params = await searchParams;
   const period = campaignAnalysisPeriodFromSearch(params);
-  const { planActive, clientId, title, session } = await getClientPageContext();
-  if (authEnabled && session) {
-    const allowed =
-      isSystemAdminAccount(session.role) ||
-      (await userHasLotusPartnerAccess(session.userId, session.email));
-    if (!allowed) {
-      redirect("/dashboard");
-    }
-  }
+  const initialReportType = parseReportType(params.tipo);
+  const { planActive, clientId, title } = await getClientPageContext();
 
-  const analysis = await loadCampaignAnalysis({
-    companyId: clientId,
-    planActive,
-    period,
-    campaign: params.campanha,
-  });
+  const [analytics, analysis] = await Promise.all([
+    loadClientAnalytics(clientId, planActive, period),
+    loadCampaignAnalysis({
+      companyId: clientId,
+      planActive,
+      period,
+      campaign: params.campanha,
+    }),
+  ]);
 
-  const alignPeriodHref =
+  const alignGooglePeriodHref =
     analysis.reportWindow && !analysis.periodAligned
       ? (() => {
           const query = new URLSearchParams();
+          query.set("tipo", "google");
           query.set("de", analysis.reportWindow!.from);
           query.set("ate", analysis.reportWindow!.to);
           if (analysis.campaign) query.set("campanha", analysis.campaign);
@@ -55,23 +67,18 @@ async function CampaignsPageContent({
       title={title}
       subtitle={clientSubtitle(
         planActive,
-        analysis.demo
-          ? "Demonstração · análise de campanhas"
-          : "Análise de campanhas",
+        analysis.demo ? "Demonstração · relatórios" : "Relatórios",
       )}
       planActive={planActive}
+      headerActions={<RefreshReportsButton />}
     >
-      <CampaignAnalysisPanel
-        view={analysis}
-        periodControls={
-          <ReportPeriodSelect
-            period={period}
-            plain
-            pathname="/campanhas"
-            extraQuery={analysis.campaign ? { campanha: analysis.campaign } : undefined}
-          />
-        }
-        alignPeriodHref={alignPeriodHref}
+      <CampaignReportHub
+        initialReportType={initialReportType}
+        period={period}
+        tracking={analytics.siteTracking}
+        campaignAnalysis={analysis}
+        alignGooglePeriodHref={alignGooglePeriodHref}
+        companyId={clientId}
       />
     </AppShellMain>
   );
@@ -80,7 +87,7 @@ async function CampaignsPageContent({
 export default function CampaignsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ dias?: string; de?: string; ate?: string; campanha?: string }>;
+  searchParams: Promise<CampaignsSearchParams>;
 }) {
   return (
     <Suspense fallback={<CampaignsLoadingFallback />}>

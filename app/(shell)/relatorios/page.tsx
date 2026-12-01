@@ -3,21 +3,16 @@ import { connection } from "next/server";
 import { AppShellMain } from "@/app/components/app-shell";
 import { ReportsLoadingFallback } from "@/app/components/loading-fallbacks";
 import { RefreshReportsButton } from "@/app/components/refresh-reports-button";
-import { ReportPeriodCalendar } from "@/app/components/report-period-calendar";
-import { ReportPeriodSelect } from "@/app/components/report-period-select";
+import { ReportPeriodToolbar } from "@/app/components/report-period-toolbar";
 import { ReportsSectionTabs } from "@/app/components/reports-section-tabs";
 import {
   filterReportsByPlatform,
   loadClientAnalytics,
   summaryForPlatform,
 } from "@/lib/analytics";
-import type { ReportsPublishedAdsData } from "@/lib/reports-ads-props";
 import { clientSubtitle, getClientPageContext } from "@/lib/client-page";
-import {
-  formatRangeLabel,
-  localDateKey,
-  parseReportPeriod,
-} from "@/lib/report-period";
+import { localDateKey, parseReportPeriod } from "@/lib/report-period";
+import type { ReportsPublishedAdsData } from "@/lib/reports-ads-props";
 
 async function ReportsPageContent({
   searchParams,
@@ -44,23 +39,14 @@ async function ReportsPageContent({
   return (
     <AppShellMain
       title={title}
-      subtitle={clientSubtitle(planActive, "Relatórios analíticos")}
+      subtitle={clientSubtitle(planActive, "Tráfego do site")}
       planActive={planActive}
       headerActions={<RefreshReportsButton />}
     >
       <ReportsSectionTabs
         period={period}
         toolbarStart={
-          <>
-            <ReportPeriodSelect period={period} plain />
-            {tracking?.ready ? (
-              <ReportPeriodCalendar
-                label={formatRangeLabel(tracking.range.from, tracking.range.to)}
-                from={tracking.range.from}
-                to={tracking.range.to}
-              />
-            ) : null}
-          </>
+          <ReportPeriodToolbar period={period} tracking={tracking} />
         }
         tracking={tracking}
         publishedAds={publishedAds}

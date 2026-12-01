@@ -39,7 +39,6 @@ export type NavContext = {
   organizationOwner?: boolean;
   /**
    * Usuário com acesso a organização parceira Lótus (proposta aceita na org/equipe).
-   * Libera Campanhas na sidebar e o branding Fractal + Lótus.
    */
   lotusPartner?: boolean;
 };
@@ -103,27 +102,15 @@ const analystReferenceSection = (): NavSection => ({
   items: [utmGuideItem()],
 });
 
-const analyticsSection = (includeCampaigns: boolean): NavSection => ({
+const analyticsSection = (): NavSection => ({
   id: "analytics",
   label: "Análise",
   items: [
     { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
-    { href: "/relatorios", label: "Relatórios", icon: "reports" },
-    ...(includeCampaigns
-      ? [
-          {
-            href: "/campanhas",
-            label: "Análise de campanhas",
-            icon: "campaigns" as const,
-          },
-        ]
-      : []),
+    { href: "/relatorios", label: "Tráfego", icon: "reports" },
+    { href: "/campanhas", label: "Relatórios", icon: "campaigns" },
   ],
 });
-
-function canSeeLotusCampaigns(context: NavContext): boolean {
-  return Boolean(context.lotusPartner || context.platformAdmin);
-}
 
 const platformAdminSection = (): NavSection => ({
   id: "platform",
@@ -149,11 +136,9 @@ export function navSectionsForMode(
   mode: ShellMode,
   context: NavContext = {},
 ): NavSection[] {
-  const includeCampaigns = !authEnabled || canSeeLotusCampaigns(context);
-
   if (!authEnabled) {
     return [
-      analyticsSection(true),
+      analyticsSection(),
       organizationSection(),
       trackingSection(),
       supportSection(),
@@ -166,7 +151,7 @@ export function navSectionsForMode(
     sections.push(platformAdminSection());
   }
 
-  sections.push(analyticsSection(includeCampaigns));
+  sections.push(analyticsSection());
 
   if (context.organizationOwner || context.platformAdmin) {
     sections.push(trackingSection());
@@ -218,11 +203,11 @@ const mobileDashboardItem = (): NavItem => ({
 
 const mobileReportsItem = (): NavItem => ({
   href: "/relatorios",
-  label: "Relatórios",
+  label: "Tráfego",
   icon: "reports",
 });
 
-/** Barra inferior: analista/proprietário = Início + Relatórios + Menu; admin = Admin + Menu. */
+/** Barra inferior: analista/proprietário = Início + Tráfego + Menu; admin = Admin + Menu. */
 export function mobilePrimaryNav(
   mode: ShellMode,
   _context: NavContext = {}, // reserved for parity with desktop nav helpers
@@ -252,26 +237,19 @@ export function mobileMenuItems(
 ): NavItem[] {
   const items: NavItem[] = [];
 
-  const includeCampaigns = !authEnabled || canSeeLotusCampaigns(context);
-
   if (mode === "agency") {
-    items.push(mobileDashboardItem(), mobileReportsItem());
-    if (includeCampaigns) {
-      items.push(
-        mobileMenuItem("/campanhas", "Análise de campanhas", "campaigns"),
-      );
-    }
+    items.push(
+      mobileDashboardItem(),
+      mobileReportsItem(),
+      mobileMenuItem("/campanhas", "Relatórios", "campaigns"),
+    );
     items.push(
       mobileMenuItem("/admin/usuarios", "Usuários", "users"),
       mobileMenuItem("/admin/relatorios", "Relatórios publicados", "reports"),
       mobileMenuItem("/admin/planos", "Planos", "plans"),
     );
   } else {
-    if (includeCampaigns) {
-      items.push(
-        mobileMenuItem("/campanhas", "Análise de campanhas", "campaigns"),
-      );
-    }
+    items.push(mobileMenuItem("/campanhas", "Relatórios", "campaigns"));
     if (context.platformAdmin) {
       items.push(
         mobileMenuItem("/admin/usuarios", "Usuários", "users"),

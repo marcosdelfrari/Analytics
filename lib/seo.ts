@@ -7,7 +7,7 @@ export const FRACTAL_SITE_TITLE = `${FRACTAL_BRAND}: coleta, análise e custo`;
 export const FRACTAL_SITE_DESCRIPTION =
   "Coleta de dados no site: visitas, ações e conversões. Análise para melhorar, cruzada com custo em Google Ads e Meta Ads em um painel claro. Parte do ecossistema marcosdelfrari.com.";
 
-const DEFAULT_OG_IMAGE = "/fractalbranco.webp";
+const DEFAULT_OG_IMAGE = "/lotusfractal.webp";
 
 function metadataBaseUrl() {
   const configured = process.env.SITE_URL?.trim();

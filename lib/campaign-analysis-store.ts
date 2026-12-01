@@ -31,8 +31,9 @@ export async function upsertCampaignAdsImport(input: {
   fileName: string;
   raw: string;
   campaignHint?: string;
+  expectedType?: GoogleAdsReportType;
 }) {
-  const parsed = parseGoogleAdsCsv(input.fileName, input.raw);
+  const parsed = parseGoogleAdsCsv(input.fileName, input.raw, input.expectedType);
   const contentHash = hashContent(input.raw);
   const campaignName =
     input.campaignHint?.trim() ||

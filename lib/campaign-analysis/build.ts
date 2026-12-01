@@ -100,20 +100,28 @@ function campaignSpendTotal(
     return campaignImport.parsed.totals.spend;
   }
 
+  if (ad) {
+    const rows = filterCampaignRows(ad.parsed.rows, campaign);
+    if (rows.length > 0) {
+      return rows.reduce((sum, row) => sum + row.spend, 0);
+    }
+    return ad.parsed.totals.spend;
+  }
+
   if (keyword) {
     const rows = filterCampaignRows(keyword.parsed.rows, campaign);
     if (rows.length > 0) {
       return rows.reduce((sum, row) => sum + row.spend, 0);
     }
+    return keyword.parsed.totals.spend;
   }
 
-  if (ad) return ad.parsed.totals.spend;
   return null;
 }
 
 function mediaFromImports(imports: StoredImport[], campaign: string) {
   const { keyword, campaign: campaignImport, ad } = pickSpendImports(imports);
-  const source = campaignImport ?? keyword ?? ad;
+  const source = campaignImport ?? ad ?? keyword;
   if (!source) {
     return {
       clicks: null,
@@ -261,16 +269,17 @@ function buildKeywords(
 }
 
 function spendCoverage(imports: StoredImport[], campaign: string) {
-  const { keyword, campaign: campaignImport } = pickSpendImports(imports);
-  if (!campaignImport || !keyword) return null;
+  const { keyword, campaign: campaignImport, ad } = pickSpendImports(imports);
+  const baseImport = campaignImport ?? ad;
+  if (!baseImport || !keyword) return null;
 
-  const campaignRows = filterCampaignRows(campaignImport.parsed.rows, campaign);
+  const campaignRows = filterCampaignRows(baseImport.parsed.rows, campaign);
   const campaignTotal =
     campaignRows.reduce((sum, row) => sum + row.spend, 0) ||
-    campaignImport.parsed.totals.spend;
+    baseImport.parsed.totals.spend;
   const campaignClicks =
     campaignRows.reduce((sum, row) => sum + row.clicks, 0) ||
-    campaignImport.parsed.totals.clicks;
+    baseImport.parsed.totals.clicks;
 
   const keywordRows = filterCampaignRows(keyword.parsed.rows, campaign).filter(
     (row) => {

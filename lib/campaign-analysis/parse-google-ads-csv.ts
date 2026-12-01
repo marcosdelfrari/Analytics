@@ -107,14 +107,145 @@ function parseCsvLine(line: string, delimiter: string) {
   return cells.map((cell) => cell.trim());
 }
 
+function isHeaderCandidate(cells: string[]) {
+  const map = buildColumnMap(cells);
+  const matchedColumns = Object.values(map).filter(
+    (index) => index !== undefined && index >= 0,
+  ).length;
+  return matchedColumns >= 2;
+}
+
 function parseCsv(text: string) {
   const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
   const nonEmpty = lines.filter((line) => line.trim().length > 0);
-  if (nonEmpty.length === 0) return { headers: [] as string[], rows: [] as string[][] };
-  const delimiter = detectDelimiter(nonEmpty[0] ?? "");
-  const headers = parseCsvLine(nonEmpty[0] ?? "", delimiter);
-  const rows = nonEmpty.slice(1).map((line) => parseCsvLine(line, delimiter));
-  return { headers, rows };
+  if (nonEmpty.length === 0) {
+    return {
+      preamble: [] as string[],
+      headers: [] as string[],
+      rows: [] as string[][],
+    };
+  }
+
+  // Google Ads CSVs podem conter 1–3 linhas de título/período antes do cabeçalho real.
+  let headerIndex = 0;
+  let delimiter = detectDelimiter(nonEmpty[0] ?? "");
+  const maxProbe = Math.min(nonEmpty.length, 6);
+  for (let index = 0; index < maxProbe; index += 1) {
+    const candidateDelimiter = detectDelimiter(nonEmpty[index] ?? "");
+    const candidateCells = parseCsvLine(nonEmpty[index] ?? "", candidateDelimiter);
+    if (isHeaderCandidate(candidateCells)) {
+      headerIndex = index;
+      delimiter = candidateDelimiter;
+      break;
+    }
+  }
+
+  const preamble = nonEmpty.slice(0, headerIndex);
+  const headers = parseCsvLine(nonEmpty[headerIndex] ?? "", delimiter);
+  const rows = nonEmpty
+    .slice(headerIndex + 1)
+    .map((line) => parseCsvLine(line, delimiter));
+  return { preamble, headers, rows };
+}
+
+const MONTH_NAME_TO_NUMBER: Record<string, string> = {
+  jan: "01",
+  janeiro: "01",
+  january: "01",
+  fev: "02",
+  fevereiro: "02",
+  feb: "02",
+  february: "02",
+  mar: "03",
+  marco: "03",
+  march: "03",
+  abr: "04",
+  abril: "04",
+  apr: "04",
+  april: "04",
+  mai: "05",
+  maio: "05",
+  may: "05",
+  jun: "06",
+  junho: "06",
+  june: "06",
+  jul: "07",
+  julho: "07",
+  july: "07",
+  ago: "08",
+  agosto: "08",
+  aug: "08",
+  august: "08",
+  set: "09",
+  setembro: "09",
+  sep: "09",
+  sept: "09",
+  september: "09",
+  out: "10",
+  outubro: "10",
+  oct: "10",
+  october: "10",
+  nov: "11",
+  novembro: "11",
+  november: "11",
+  dez: "12",
+  dezembro: "12",
+  dec: "12",
+  december: "12",
+};
+
+function parseHumanDate(raw: string): string | null {
+  const cleaned = normalizeHeader(raw)
+    .replace(/^["']+|["']+$/g, "")
+    .replace(/\./g, "")
+    .trim();
+  if (!cleaned) return null;
+
+  const direct = parseDateKeyBr(cleaned);
+  if (direct) return direct;
+
+  // PT-BR: "1 de nov de 2026" ou "01 de novembro de 2026"
+  const ptMatch = /^(\d{1,2})\s+de\s+([a-z]+)\s+de\s+(\d{4})$/.exec(cleaned);
+  if (ptMatch) {
+    const month = MONTH_NAME_TO_NUMBER[ptMatch[2]!];
+    if (month) {
+      const day = ptMatch[1]!.padStart(2, "0");
+      return `${ptMatch[3]}-${month}-${day}`;
+    }
+  }
+
+  // EN: "nov 1, 2026" ou "november 1 2026"
+  const enMatch = /^([a-z]+)\s+(\d{1,2}),?\s+(\d{4})$/.exec(cleaned);
+  if (enMatch) {
+    const month = MONTH_NAME_TO_NUMBER[enMatch[1]!];
+    if (month) {
+      const day = enMatch[2]!.padStart(2, "0");
+      return `${enMatch[3]}-${month}-${day}`;
+    }
+  }
+
+  return null;
+}
+
+function parseDateRangeFromPreamble(
+  preamble: string[],
+): { from: string; to: string } | null {
+  for (const rawLine of preamble) {
+    const line = rawLine.replace(/^\uFEFF/, "").replace(/^["']+|["']+$/g, "").trim();
+    if (!line) continue;
+
+    // Remove prefixo opcional como "Período:" ou "Date range:"
+    const withoutLabel = line.replace(/^[^:]{1,24}:\s*/i, "");
+    const parts = withoutLabel.split(/\s+[-–—]\s+|\s+a\s+|\s+to\s+/i);
+    if (parts.length !== 2) continue;
+
+    const from = parseHumanDate(parts[0]!);
+    const to = parseHumanDate(parts[1]!);
+    if (from && to) {
+      return from <= to ? { from, to } : { from: to, to: from };
+    }
+  }
+  return null;
 }
 
 function indexFor(headers: string[], candidates: string[]) {
@@ -201,19 +332,37 @@ function normalizeKeyword(value: string) {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+function isSummaryRow(row: string[]) {
+  const first = normalizeHeader(row[0] ?? "");
+  return (
+    first.startsWith("total:") ||
+    first === "total" ||
+    first.startsWith("total geral")
+  );
+}
+
 export function parseGoogleAdsCsv(
   fileName: string,
   raw: string,
+  expectedType?: GoogleAdsReportType,
 ): ParsedGoogleAdsImport {
-  const { headers, rows } = parseCsv(raw);
+  const { preamble, headers, rows } = parseCsv(raw);
   const map = buildColumnMap(headers);
-  const reportType = detectReportType(map);
+  const detected = detectReportType(map);
+  const reportType =
+    detected !== "unknown"
+      ? detected === "campaign" && expectedType === "ad"
+        ? "ad"
+        : detected
+      : expectedType ?? "unknown";
 
   const parsedRows: ParsedGoogleAdsRow[] = [];
   const campaignNames = new Set<string>();
   const dayKeys: string[] = [];
 
   for (const row of rows) {
+    if (isSummaryRow(row)) continue;
+
     const spend = parseMoneyBr(cellAt(row, map.spend));
     const clicks = parseIntBr(cellAt(row, map.clicks));
     const impressions = parseIntBr(cellAt(row, map.impressions));
@@ -258,8 +407,11 @@ export function parseGoogleAdsCsv(
   );
 
   const sortedDays = [...new Set(dayKeys)].sort();
-  const periodFrom = sortedDays[0] ?? null;
-  const periodTo = sortedDays[sortedDays.length - 1] ?? null;
+  const preambleRange =
+    sortedDays.length === 0 ? parseDateRangeFromPreamble(preamble) : null;
+  const periodFrom = sortedDays[0] ?? preambleRange?.from ?? null;
+  const periodTo =
+    sortedDays[sortedDays.length - 1] ?? preambleRange?.to ?? null;
 
   return {
     reportType,

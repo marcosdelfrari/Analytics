@@ -67,6 +67,12 @@ export type ClientBreakdownRow = {
   conversions: number;
 };
 
+export type UtmHighlightRow = {
+  label: string;
+  pageviews: number;
+  conversions: number;
+};
+
 export type SiteTrackingAnalytics = {
   ready: boolean;
   period: string;
@@ -92,6 +98,10 @@ export type SiteTrackingAnalytics = {
   byDevice: ClientBreakdownRow[];
   byBrowser: ClientBreakdownRow[];
   byAttribution: AttributionBreakdownRow[];
+  /** Campanhas com mais visitas/conversões (utm_campaign). */
+  topUtmCampaigns: UtmHighlightRow[];
+  /** Termos com mais visitas/conversões (utm_term). */
+  topUtmTerms: UtmHighlightRow[];
   byPlatform: Record<
     TrackingMediaOrigin,
     {

@@ -22,6 +22,8 @@ import {
   listEventPlatformBreakdown,
   listPathBreakdown,
   listPathFlowBreakdown,
+  listTopUtmCampaignsFromHits,
+  listTopUtmTermsFromHits,
   trackingSiteForCompany,
 } from "@/lib/tracking";
 import {
@@ -259,6 +261,8 @@ function emptyAnalytics(): SiteTrackingAnalytics {
     byDevice: [],
     byBrowser: [],
     byAttribution: [],
+    topUtmCampaigns: [],
+    topUtmTerms: [],
     byPlatform: {
       google: { attribution: [], eventsByName: [] },
       meta: { attribution: [], eventsByName: [] },
@@ -300,6 +304,8 @@ async function loadSiteTrackingAnalyticsOverviewImpl(
     byDevice: [],
     byBrowser: [],
     byAttribution: [],
+    topUtmCampaigns: [],
+    topUtmTerms: [],
     byPlatform: {
       google: { attribution: [], eventsByName: [] },
       meta: { attribution: [], eventsByName: [] },
@@ -337,6 +343,8 @@ async function loadSiteTrackingAnalyticsFullImpl(
     byPathFlow,
     byDevice,
     byBrowser,
+    topUtmCampaigns,
+    topUtmTerms,
   ] = await Promise.all([
     listDailyMetrics(site.id, window),
     listEventBreakdownFromHits(site.id, window),
@@ -355,6 +363,8 @@ async function loadSiteTrackingAnalyticsFullImpl(
     listPathFlowBreakdown(site.id, window),
     listClientBreakdown(site.id, window, "device"),
     listClientBreakdown(site.id, window, "browser"),
+    listTopUtmCampaignsFromHits(site.id, window),
+    listTopUtmTermsFromHits(site.id, window),
   ]);
 
   const byPlatform: SiteTrackingAnalytics["byPlatform"] = {
@@ -389,6 +399,8 @@ async function loadSiteTrackingAnalyticsFullImpl(
     byDevice,
     byBrowser,
     byAttribution,
+    topUtmCampaigns,
+    topUtmTerms,
     byPlatform,
   };
 }

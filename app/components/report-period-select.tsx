@@ -13,14 +13,21 @@ export function ReportPeriodSelect({
   plain = false,
   pathname = "/relatorios",
   extraQuery,
+  defaultDays,
 }: {
   period: ReportPeriod;
   plain?: boolean;
   pathname?: string;
   extraQuery?: Record<string, string>;
+  defaultDays?: number;
 }) {
   function hrefForDays(days: number) {
-    const base = reportPeriodHref(days, pathname);
+    const base =
+      defaultDays !== undefined
+        ? days === defaultDays
+          ? pathname
+          : `${pathname}?dias=${days}`
+        : reportPeriodHref(days, pathname);
     if (!extraQuery || Object.keys(extraQuery).length === 0) return base;
     const separator = base.includes("?") ? "&" : "?";
     const tail = new URLSearchParams(extraQuery).toString();

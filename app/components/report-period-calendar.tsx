@@ -56,10 +56,14 @@ export function ReportPeriodCalendar({
   label,
   from,
   to,
+  pathname = "/relatorios",
+  extraQuery,
 }: {
   label: string;
   from: DateKey;
   to: DateKey;
+  pathname?: string;
+  extraQuery?: Record<string, string>;
 }) {
   const router = useRouter();
   const { beginNavigation } = useReportsNavigation();
@@ -139,7 +143,15 @@ export function ReportPeriodCalendar({
     if (nextFrom === from && nextTo === to) return;
     beginNavigation();
     startNavigate(() => {
-      router.push(reportPeriodHref({ kind: "range", from: nextFrom, to: nextTo }));
+      const base = reportPeriodHref(
+        { kind: "range", from: nextFrom, to: nextTo },
+        pathname,
+      );
+      const href =
+        extraQuery && Object.keys(extraQuery).length > 0
+          ? `${base}${base.includes("?") ? "&" : "?"}${new URLSearchParams(extraQuery).toString()}`
+          : base;
+      router.push(href);
     });
   }
 

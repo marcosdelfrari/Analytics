@@ -208,6 +208,9 @@ export {
   listEventPlatformBreakdown,
   listPathBreakdown,
   listPathFlowBreakdown,
+  listTopUtmCampaignsFromHits,
+  listTopUtmTermsFromHits,
+  type UtmHighlightRow,
 } from "@/lib/tracking-breakdown-sql";
 
 export async function listAllowedDomains(siteId: string) {

@@ -24,11 +24,11 @@ export function FractalNavbar() {
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4">
           <Link href="/produto" className="flex shrink-0 items-center" aria-label="Fractal">
             <Image
-              src="/fractalbranco.webp"
+              src="/lotusfractal.webp"
               alt="Fractal"
               width={36}
               height={36}
-              className="h-9 w-9 rounded-full"
+              className="h-9 w-9"
             />
           </Link>
 

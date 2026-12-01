@@ -1,31 +1,21 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import {
-  useMemo,
-  useRef,
-  useState,
-  useTransition,
-  type ReactNode,
-} from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type {
   CampaignAnalysisTab,
   CampaignAnalysisView,
   ContactActionRow,
   KeywordAnalysisRow,
 } from "@/lib/campaign-analysis/types";
+import { formatCurrencyDetailed, formatNumber } from "@/lib/format";
 import {
-  formatCurrencyDetailed,
-  formatNumber,
-} from "@/lib/format";
-import { formatRangeLabel } from "@/lib/report-period";
-
-const TABS: { id: CampaignAnalysisTab; label: string }[] = [
-  { id: "overview", label: "Visão geral" },
-  { id: "keywords", label: "Palavras-chave" },
-  { id: "contacts", label: "Contatos" },
-  { id: "data", label: "Dados e validações" },
-];
+  dateKeyToUtc,
+  daysInRange,
+  formatRangeLabel,
+  type DateKey,
+  type TrackingWindow,
+} from "@/lib/report-period";
 
 const REPORT_TYPE_LABEL: Record<string, string> = {
   campaign: "Campanha",
@@ -34,6 +24,130 @@ const REPORT_TYPE_LABEL: Record<string, string> = {
   search_term: "Termos de pesquisa",
   unknown: "Não identificado",
 };
+
+const TABS: { id: CampaignAnalysisTab; label: string }[] = [
+  { id: "overview", label: "Visão geral" },
+  { id: "keywords", label: "Palavras-chave" },
+  { id: "contacts", label: "Contatos" },
+  { id: "data", label: "Dados e validações" },
+];
+
+const subTabClass = (selected: boolean) =>
+  `relative inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-[12px] font-medium transition ${
+    selected
+      ? "border-foreground text-foreground"
+      : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
+  }`;
+
+function formatFullDateBr(key: DateKey) {
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(dateKeyToUtc(key));
+}
+
+function formatWindowInstruction(window: TrackingWindow) {
+  const days = daysInRange(window.from, window.to);
+  const daysText = days === 1 ? "1 dia" : `${days} dias`;
+  if (window.from === window.to) {
+    return `${formatFullDateBr(window.from)} (${daysText})`;
+  }
+  return `${formatFullDateBr(window.from)} a ${formatFullDateBr(window.to)} (${daysText})`;
+}
+
+function CsvFilePicker({
+  label,
+  badge,
+  hint,
+  fileName,
+  pending,
+  disabled,
+  busy,
+  onFile,
+}: {
+  label: string;
+  badge?: string;
+  hint: string;
+  fileName: string | null;
+  pending: boolean;
+  disabled: boolean;
+  busy: boolean;
+  onFile: (file: File) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragOver, setDragOver] = useState(false);
+
+  function pick() {
+    if (disabled || busy) return;
+    inputRef.current?.click();
+  }
+
+  function applyFileList(list: FileList | null) {
+    const file = list?.[0];
+    if (!file || disabled || busy) return;
+    onFile(file);
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  return (
+    <div className="min-w-0 flex-1">
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".csv,text/csv"
+        className="sr-only"
+        disabled={disabled || busy}
+        onChange={(event) => applyFileList(event.target.files)}
+      />
+      <button
+        type="button"
+        disabled={disabled || busy}
+        onClick={pick}
+        onDragEnter={(event) => {
+          event.preventDefault();
+          if (!disabled && !busy) setDragOver(true);
+        }}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!disabled && !busy) setDragOver(true);
+        }}
+        onDragLeave={(event) => {
+          event.preventDefault();
+          setDragOver(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragOver(false);
+          applyFileList(event.dataTransfer.files);
+        }}
+        className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition ${
+          dragOver
+            ? "border-foreground/50 bg-surface-elevated"
+            : "border-border bg-background hover:border-foreground/25"
+        } disabled:cursor-not-allowed disabled:opacity-50`}
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <p className="text-[12px] font-medium text-foreground">{label}</p>
+            {badge ? (
+              <span className="rounded bg-border/60 px-1.5 py-px text-[10px] font-normal text-muted-foreground">
+                {badge}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+            {fileName ? fileName : hint}
+          </p>
+        </div>
+        <span className="shrink-0 text-[11px] text-muted-foreground">
+          {pending ? "Pronto" : fileName ? "Trocar" : "Selecionar"}
+        </span>
+      </button>
+    </div>
+  );
+}
 
 function formatContactWhen(iso: string) {
   return new Intl.DateTimeFormat("pt-BR", {
@@ -59,42 +173,49 @@ function contactChannelLabel(contact: ContactActionRow) {
     : "WhatsApp · Produto não informado";
 }
 
-function AssociationBadge({
-  situation,
-  label,
-}: {
-  situation: KeywordAnalysisRow["situation"];
-  label: string;
-}) {
-  if (situation === "review") {
-    return (
-      <span className="inline-flex rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-200">
-        {label}
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
-      {label}
-    </span>
-  );
-}
-
 export function CampaignAnalysisPanel({
   view,
   periodControls,
   alignPeriodHref,
+  embedded = false,
+  extraQuery,
+  reportReady = true,
+  localCsvImport,
 }: {
   view: CampaignAnalysisView;
-  periodControls: ReactNode;
+  periodControls?: ReactNode;
   alignPeriodHref: string | null;
+  embedded?: boolean;
+  extraQuery?: Record<string, string>;
+  reportReady?: boolean;
+  localCsvImport?: {
+    enabled: boolean;
+    stagedNames: { ad: string | null; keyword: string | null };
+    hasPending: boolean;
+    canGenerate: boolean;
+    onFile: (file: File, slot: "ad" | "keyword") => void;
+    onGenerate: () => void;
+    onClear?: () => void;
+    busy: boolean;
+    flash: string | null;
+  };
 }) {
   const router = useRouter();
-  const fileRef = useRef<HTMLInputElement>(null);
   const [activeTab, setActiveTab] = useState<CampaignAnalysisTab>("overview");
-  const [importing, startImport] = useTransition();
-  const [importMessage, setImportMessage] = useState<string | null>(null);
   const [expandedContact, setExpandedContact] = useState<string | null>(null);
+  const [showExportHelp, setShowExportHelp] = useState(false);
+
+  const adsImport = useMemo(
+    () =>
+      view.imports.find(
+        (item) => item.reportType === "ad" || item.reportType === "campaign",
+      ) ?? null,
+    [view.imports],
+  );
+  const keywordImport = useMemo(
+    () => view.imports.find((item) => item.reportType === "keyword") ?? null,
+    [view.imports],
+  );
 
   const keywordsWithActions = useMemo(
     () =>
@@ -104,93 +225,74 @@ export function CampaignAnalysisPanel({
     [view.keywords],
   );
 
-  function openFilePicker() {
-    fileRef.current?.click();
-  }
+  const importDisabled = !localCsvImport?.enabled || view.demo;
+  const adFileName =
+    localCsvImport?.stagedNames.ad ??
+    (adsImport
+      ? adsImport.periodLabel && adsImport.periodLabel !== "Período não informado"
+        ? `${adsImport.fileName} · ${adsImport.periodLabel}`
+        : adsImport.fileName
+      : null);
+  const keywordFileName =
+    localCsvImport?.stagedNames.keyword ??
+    (keywordImport
+      ? keywordImport.periodLabel &&
+        keywordImport.periodLabel !== "Período não informado"
+        ? `${keywordImport.fileName} · ${keywordImport.periodLabel}`
+        : keywordImport.fileName
+      : null);
 
-  function onFileSelected(fileList: FileList | null) {
-    const file = fileList?.[0];
-    if (!file) return;
-    startImport(async () => {
-      setImportMessage(null);
-      const body = new FormData();
-      body.append("file", file);
-      body.append("campaign", view.campaign);
-      const response = await fetch("/api/campaign-analysis/import", {
-        method: "POST",
-        body,
-      });
-      const payload = (await response.json()) as {
-        error?: string;
-        reportType?: string;
-        periodFrom?: string;
-        periodTo?: string;
-        updated?: boolean;
-      };
-      if (!response.ok) {
-        setImportMessage(payload.error ?? "Não foi possível importar o arquivo.");
-        return;
-      }
-      const label = payload.reportType
-        ? REPORT_TYPE_LABEL[payload.reportType] ?? payload.reportType
-        : "Relatório";
-      const period =
-        payload.periodFrom && payload.periodTo
-          ? formatRangeLabel(payload.periodFrom, payload.periodTo)
-          : "período não identificado";
-      setImportMessage(
-        `${label} identificado · ${period}${payload.updated ? " · atualização reconhecida" : ""}`,
-      );
-      router.refresh();
-    });
-    if (fileRef.current) fileRef.current.value = "";
-  }
+  const expectedPeriodText = formatWindowInstruction(view.trackingWindow);
+
+  const tabCounts: Partial<Record<CampaignAnalysisTab, number>> = {
+    keywords: keywordsWithActions.length,
+    contacts: view.contacts.length,
+    data: view.validations.length,
+  };
 
   return (
     <div className="space-y-4">
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-muted">
-              Análise de campanhas
-            </p>
-            <h2 className="mt-1 text-lg font-medium tracking-tight">
-              Entenda quanto você investiu, quais ações aconteceram no site e o
-              que virou oportunidade.
+      <section className="rounded-xl border border-border bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <h2 className="text-[12px] font-medium text-foreground">
+              {embedded ? "Arquivos do Google Ads" : "Análise de campanhas"}
             </h2>
-          </div>
-          <button
-            type="button"
-            onClick={openFilePicker}
-            disabled={importing || view.demo}
-            className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-[11px] font-medium text-foreground transition hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Importar relatório
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".csv,text/csv"
-            className="hidden"
-            onChange={(event) => onFileSelected(event.target.files)}
-          />
-        </div>
-
-        <section className="rounded-xl border border-border bg-surface px-3 py-2.5">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
-            <span>
+            <span className="text-[11px] text-muted-foreground">
               Google Ads · {view.sourceLabels.googleAds}
             </span>
-            <span>Site · {view.sourceLabels.site}</span>
-            {view.campaign ? (
-              <label className="inline-flex items-center gap-1.5">
-                Campanha:
+            <span className="text-[11px] text-muted-foreground">
+              Site · {view.sourceLabels.site}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {localCsvImport ? (
+              <button
+                type="button"
+                aria-expanded={showExportHelp}
+                onClick={() => setShowExportHelp((open) => !open)}
+                className="rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition hover:text-foreground"
+              >
+                {showExportHelp ? "Ocultar passo a passo" : "Como exportar?"}
+              </button>
+            ) : null}
+            {view.campaign && view.campaignOptions.length > 0 ? (
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                Campanha
                 <select
                   value={view.campaign}
                   onChange={(event) => {
                     const url = new URL(window.location.href);
                     url.searchParams.set("campanha", event.target.value);
-                    router.push(`${url.pathname}?${url.searchParams.toString()}`);
+                    if (extraQuery) {
+                      for (const [k, v] of Object.entries(extraQuery)) {
+                        url.searchParams.set(k, v);
+                      }
+                    }
+                    router.push(
+                      `${url.pathname}?${url.searchParams.toString()}`,
+                    );
                   }}
                   className="rounded-md border border-border bg-background px-2 py-1 text-[11px] text-foreground"
                 >
@@ -202,122 +304,246 @@ export function CampaignAnalysisPanel({
                 </select>
               </label>
             ) : null}
-            <div className="ml-auto">{periodControls}</div>
+            {periodControls ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {periodControls}
+              </div>
+            ) : null}
           </div>
-          {importMessage ? (
-            <p className="mt-2 text-[11px] text-foreground">{importMessage}</p>
-          ) : null}
-        </section>
-      </header>
-
-      {!view.periodAligned && view.reportWindow ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3">
-          <div>
-            <p className="text-[13px] font-medium text-foreground">
-              Valide o período para comparar custos e contatos
-            </p>
-            <p className="mt-0.5 text-[12px] text-muted-foreground">
-              As visitas do site ainda não foram filtradas para o período do
-              Google Ads.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab("data")}
-            className="shrink-0 text-[12px] font-medium text-amber-100 underline-offset-2 hover:underline"
-          >
-            Conferir fontes ↗
-          </button>
         </div>
-      ) : null}
 
-      {view.imports.length === 0 ? (
-        <section className="rounded-2xl border border-dashed border-border bg-surface px-4 py-8 text-center">
-          <p className="text-sm text-foreground">
-            Seu rastreador já mostra as visitas e ações no site.
-          </p>
-          <p className="mx-auto mt-2 max-w-lg text-[13px] text-muted-foreground">
-            Importe um relatório do Google Ads para acrescentar investimento,
-            cliques e análise de custo por ação.
-          </p>
-          <button
-            type="button"
-            onClick={openFilePicker}
-            disabled={importing || view.demo}
-            className="mt-4 rounded-lg bg-foreground px-3.5 py-2 text-[12px] font-medium text-background transition hover:opacity-90 disabled:opacity-60"
-          >
-            Importar relatório do Google Ads
-          </button>
-        </section>
-      ) : null}
+        {localCsvImport ? (
+          <div className="space-y-3 px-4 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-background/60 px-3 py-2 text-[11.5px]">
+              <p className="text-muted-foreground">
+                Exporte no Google Ads o mesmo período selecionado acima:{" "}
+                <span className="font-mono font-medium text-foreground">
+                  {expectedPeriodText}
+                </span>
+              </p>
+              <span className="text-[11px] text-muted">
+                Se enviar outro período, você pode alinhar depois em 1 clique.
+              </span>
+            </div>
 
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-        {view.kpis.map((kpi) => (
-          <div
-            key={kpi.id}
-            className="rounded-xl border border-border bg-surface px-3.5 py-3"
-          >
-            <p className="text-[10px] uppercase tracking-wider text-muted">
-              {kpi.label}
-            </p>
-            <p className="mt-1 font-mono text-xl font-medium tracking-tight text-foreground">
-              {kpi.value}
-            </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">{kpi.hint}</p>
+            {showExportHelp ? (
+              <ol className="space-y-1.5 rounded-lg border border-border bg-background px-3.5 py-3 text-[11.5px] leading-relaxed text-muted-foreground">
+                <li>
+                  <span className="font-medium text-foreground">
+                    1. Escolha o período no Google Ads:
+                  </span>{" "}
+                  no canto superior direito, selecione{" "}
+                  <span className="font-mono text-foreground">
+                    {expectedPeriodText}
+                  </span>{" "}
+                  (ou altere o seletor de período aqui em cima antes de baixar).
+                </li>
+                <li>
+                  <span className="font-medium text-foreground">
+                    2. Baixe o CSV de Anúncios (principal):
+                  </span>{" "}
+                  acesse <span className="text-foreground">Campanhas → Anúncios</span> e
+                  clique em <span className="text-foreground">Fazer download → .csv</span>.
+                </li>
+                <li>
+                  <span className="font-medium text-foreground">
+                    3. Baixe o CSV de Palavras-chave (opcional):
+                  </span>{" "}
+                  em{" "}
+                  <span className="text-foreground">
+                    Públicos-alvo, palavras-chave e conteúdo → Palavras-chave de pesquisa
+                  </span>
+                  , clique em <span className="text-foreground">Fazer download → .csv</span>{" "}
+                  para cruzar termos com os contatos do site.
+                </li>
+              </ol>
+            ) : null}
+
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-stretch">
+              <CsvFilePicker
+                label="Anúncios (CSV)"
+                badge="Principal"
+                hint="Google Ads → Anúncios → Baixar .csv"
+                fileName={adFileName}
+                pending={Boolean(localCsvImport.stagedNames.ad)}
+                disabled={importDisabled}
+                busy={localCsvImport.busy}
+                onFile={(file) => localCsvImport.onFile(file, "ad")}
+              />
+              <CsvFilePicker
+                label="Palavras-chave (CSV)"
+                badge="Opcional"
+                hint="Google Ads → Palavras-chave → Baixar .csv"
+                fileName={keywordFileName}
+                pending={Boolean(localCsvImport.stagedNames.keyword)}
+                disabled={importDisabled}
+                busy={localCsvImport.busy}
+                onFile={(file) => localCsvImport.onFile(file, "keyword")}
+              />
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  disabled={
+                    localCsvImport.busy || !localCsvImport.canGenerate
+                  }
+                  onClick={localCsvImport.onGenerate}
+                  className="h-full min-h-[40px] rounded-lg bg-foreground px-4 text-[12px] font-medium text-background transition hover:opacity-90 disabled:opacity-35"
+                >
+                  {localCsvImport.busy
+                    ? "Gerando…"
+                    : reportReady && !localCsvImport.hasPending
+                      ? "Atualizar relatório"
+                      : "Gerar relatório"}
+                </button>
+                {localCsvImport.onClear ? (
+                  <button
+                    type="button"
+                    disabled={localCsvImport.busy}
+                    onClick={localCsvImport.onClear}
+                    className="h-full min-h-[40px] rounded-lg border border-border bg-background px-3 text-[11px] text-muted-foreground transition hover:text-foreground disabled:opacity-50"
+                  >
+                    Limpar
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+              <span>Processado localmente neste navegador.</span>
+              {localCsvImport.flash ? (
+                <span className="text-foreground">{localCsvImport.flash}</span>
+              ) : null}
+            </div>
           </div>
-        ))}
-      </div>
+        ) : null}
+      </section>
 
-      <div
-        className="flex flex-wrap gap-1 border-b border-border"
-        role="tablist"
-        aria-label="Seções da análise de campanhas"
-      >
-        {TABS.map((tab) => {
-          const selected = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => setActiveTab(tab.id)}
-              className={`border-b-2 px-3 py-2 text-[12px] font-medium transition ${
-                selected
-                  ? "border-foreground text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {!reportReady ? (
+        <section className="rounded-xl border border-border bg-surface px-4 py-5">
+          <p className="text-[13px] font-medium text-foreground">
+            Nenhum relatório gerado ainda.
+          </p>
+          <p className="mt-1 text-[12px] text-muted-foreground">
+            Exporte o CSV de Anúncios do Google Ads para{" "}
+            <span className="font-mono text-foreground">
+              {expectedPeriodText}
+            </span>
+            , selecione acima e clique em{" "}
+            <span className="text-foreground">Gerar relatório</span> para cruzar
+            investimento, cliques e contatos do site.
+          </p>
+        </section>
+      ) : (
+        <div className="space-y-4">
+          {!view.periodAligned && view.reportWindow ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-[12px]">
+              <div className="space-y-0.5">
+                <p className="font-medium text-foreground">
+                  Período do site diferente do CSV importado
+                </p>
+                <p className="text-[11.5px] text-muted-foreground">
+                  CSV:{" "}
+                  <span className="font-mono text-foreground">
+                    {formatWindowInstruction(view.reportWindow)}
+                  </span>
+                  {" · "}Site:{" "}
+                  <span className="font-mono text-foreground">
+                    {expectedPeriodText}
+                  </span>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {alignPeriodHref ? (
+                  <a
+                    href={alignPeriodHref}
+                    className="inline-flex shrink-0 rounded-lg bg-foreground px-3 py-1.5 text-[11.5px] font-medium text-background transition hover:opacity-90"
+                  >
+                    Ajustar site para{" "}
+                    {formatRangeLabel(
+                      view.reportWindow.from,
+                      view.reportWindow.to,
+                    )}
+                  </a>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("data")}
+                  className="shrink-0 rounded-lg border border-border bg-background px-2.5 py-1.5 text-[11.5px] text-muted-foreground transition hover:text-foreground"
+                >
+                  Ver validações
+                </button>
+              </div>
+            </div>
+          ) : null}
 
-      <div role="tabpanel" className="space-y-3">
-        {activeTab === "overview" ? (
-          <OverviewTab view={view} onNavigate={setActiveTab} />
-        ) : null}
-        {activeTab === "keywords" ? (
-          <KeywordsTab
-            rows={keywordsWithActions}
-            reportWindow={view.reportWindow}
-            actionDateLabel={view.actionDateLabel}
-          />
-        ) : null}
-        {activeTab === "contacts" ? (
-          <ContactsTab
-            contacts={view.contacts}
-            expandedId={expandedContact}
-            onToggle={(id) =>
-              setExpandedContact((current) => (current === id ? null : id))
-            }
-          />
-        ) : null}
-        {activeTab === "data" ? (
-          <DataTab view={view} alignPeriodHref={alignPeriodHref} />
-        ) : null}
-      </div>
+          <section className="grid grid-cols-2 divide-y divide-border-subtle rounded-xl border border-border bg-surface sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+            {view.kpis.map((kpi) => (
+              <div key={kpi.id} className="px-4 py-3.5">
+                <p className="text-[11px] text-muted">{kpi.label}</p>
+                <p className="mt-1 font-mono text-xl font-medium tracking-tight tabular-nums text-foreground">
+                  {kpi.value}
+                </p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  {kpi.hint}
+                </p>
+              </div>
+            ))}
+          </section>
+
+          <div
+            className="flex max-w-full flex-wrap items-center gap-1 border-b border-border"
+            role="tablist"
+            aria-label="Seções da análise de campanhas"
+          >
+            {TABS.map((tab) => {
+              const selected = activeTab === tab.id;
+              const count = tabCounts[tab.id];
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={subTabClass(selected)}
+                >
+                  <span>{tab.label}</span>
+                  {typeof count === "number" && count > 0 ? (
+                    <span className="rounded bg-border/60 px-1.5 py-px font-mono text-[10px] tabular-nums text-muted-foreground">
+                      {count}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
+          <div role="tabpanel">
+            {activeTab === "overview" ? (
+              <OverviewTab view={view} onNavigate={setActiveTab} />
+            ) : null}
+            {activeTab === "keywords" ? (
+              <KeywordsTab
+                rows={keywordsWithActions}
+                reportWindow={view.reportWindow}
+                actionDateLabel={view.actionDateLabel}
+              />
+            ) : null}
+            {activeTab === "contacts" ? (
+              <ContactsTab
+                contacts={view.contacts}
+                expandedId={expandedContact}
+                onToggle={(id) =>
+                  setExpandedContact((current) => (current === id ? null : id))
+                }
+              />
+            ) : null}
+            {activeTab === "data" ? (
+              <DataTab view={view} alignPeriodHref={alignPeriodHref} />
+            ) : null}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -330,33 +556,39 @@ function OverviewTab({
   onNavigate: (tab: CampaignAnalysisTab) => void;
 }) {
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(16rem,0.85fr)]">
-      <section className="rounded-xl border border-border bg-surface px-4 py-4">
-        <p className="text-[10px] uppercase tracking-[0.14em] text-sky-300/80">
-          Leitura da campanha
-        </p>
-        <h3 className="mt-2 text-base font-medium tracking-tight text-foreground">
-          {view.reading.headline}
-        </h3>
-        <p className="mt-2 text-[13px] text-muted-foreground">
-          {view.reading.summary}
-        </p>
-        <ul className="mt-4 space-y-3">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(16rem,0.85fr)]">
+      <section className="rounded-xl border border-border bg-surface">
+        <div className="border-b border-border-subtle px-4 py-2.5">
+          <h3 className="text-[12px] font-medium text-foreground">Resumo</h3>
+        </div>
+
+        <div className="border-b border-border-subtle px-4 py-3.5">
+          <p className="text-[14px] font-medium leading-snug text-foreground">
+            {view.reading.headline}
+          </p>
+          <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+            {view.reading.summary}
+          </p>
+        </div>
+
+        <ul className="divide-y divide-border-subtle">
           {view.reading.actions.map((action) => (
             <li
               key={action.id}
-              className="rounded-lg border border-border-subtle bg-background/40 px-3 py-2.5"
+              className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
             >
-              <p className="text-[13px] font-medium text-foreground">
-                {action.title}
-              </p>
-              <p className="mt-0.5 text-[12px] text-muted-foreground">
-                {action.detail}
-              </p>
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-[13px] font-medium text-foreground">
+                  {action.title}
+                </p>
+                <p className="text-[12px] leading-relaxed text-muted-foreground">
+                  {action.detail}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => onNavigate(action.actionTab)}
-                className="mt-1.5 text-[12px] font-medium text-sky-300 underline-offset-2 hover:underline"
+                className="shrink-0 text-[12px] text-muted-foreground transition hover:text-foreground"
               >
                 {action.actionLabel} →
               </button>
@@ -365,20 +597,25 @@ function OverviewTab({
         </ul>
       </section>
 
-      <aside className="rounded-xl border border-border bg-surface px-4 py-4">
-        <p className="text-[10px] uppercase tracking-[0.14em] text-muted">
-          O que já foi medido
-        </p>
-        <ul className="mt-3 divide-y divide-border-subtle">
+      <aside className="rounded-xl border border-border bg-surface">
+        <div className="border-b border-border-subtle px-4 py-2.5">
+          <h3 className="text-[12px] font-medium text-foreground">
+            Medido no período
+          </h3>
+        </div>
+        <ul className="divide-y divide-border-subtle">
           {view.measured.map((item) => (
-            <li key={item.id} className="flex items-start justify-between gap-3 py-2.5">
+            <li
+              key={item.id}
+              className="flex items-start justify-between gap-3 px-4 py-3"
+            >
               <div>
-                <p className="text-[12px] text-foreground">{item.label}</p>
+                <p className="text-[12.5px] text-foreground">{item.label}</p>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
                   {item.hint}
                 </p>
               </div>
-              <p className="shrink-0 font-mono text-[15px] font-medium text-foreground">
+              <p className="shrink-0 font-mono text-[13.5px] font-medium tabular-nums text-foreground">
                 {item.value}
               </p>
             </li>
@@ -400,60 +637,56 @@ function KeywordsTab({
 }) {
   if (rows.length === 0) {
     return (
-      <p className="rounded-xl border border-border bg-surface px-3.5 py-4 text-[12px] text-muted-foreground">
-        Importe um relatório de palavras-chave para cruzar investimento, cliques
-        e ações no site.
-      </p>
+      <section className="rounded-xl border border-border bg-surface px-4 py-5 text-[12px] text-muted-foreground">
+        Importe o CSV de palavras-chave e clique em Gerar relatório para cruzar
+        investimento, cliques e ações no site.
+      </section>
     );
   }
 
   const hasReview = rows.some((row) => row.situation === "review");
 
   return (
-    <div className="space-y-3">
-      <div>
-        <h3 className="text-sm font-medium text-foreground">
+    <section className="rounded-xl border border-border bg-surface">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border-subtle px-4 py-2.5">
+        <h3 className="text-[12px] font-medium text-foreground">
           Palavras com ações no site
         </h3>
-        <p className="mt-0.5 text-[12px] text-muted-foreground">
-          Associação por texto da UTM · vínculo ainda não validado
-        </p>
+        <span className="text-[11px] text-muted">
+          Associação por texto da UTM
+        </span>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+      <div className="overflow-x-auto">
         <table className="min-w-full text-left text-[12px]">
-          <thead className="border-b border-border text-[10px] uppercase tracking-wider text-muted">
+          <thead className="border-b border-border-subtle text-[11px] text-muted">
             <tr>
-              <th className="px-3 py-2.5 font-medium">Palavra-chave / UTM</th>
+              <th className="px-4 py-2.5 font-medium">Palavra-chave / UTM</th>
               <th className="px-3 py-2.5 font-medium">Cliques Ads</th>
               <th className="px-3 py-2.5 font-medium">Custo Ads</th>
               <th className="px-3 py-2.5 font-medium">Ações no site</th>
-              <th className="px-3 py-2.5 font-medium">Associação</th>
+              <th className="px-4 py-2.5 font-medium">Associação</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-border-subtle">
             {rows.map((row) => (
-              <tr
-                key={row.keyword}
-                className="border-b border-border-subtle last:border-0"
-              >
-                <td className="px-3 py-2.5 font-medium">{row.keyword}</td>
-                <td className="px-3 py-2.5 font-mono text-[11px]">
+              <tr key={row.keyword}>
+                <td className="px-4 py-2.5 font-medium text-foreground">
+                  {row.keyword}
+                </td>
+                <td className="px-3 py-2.5 font-mono text-[11.5px] tabular-nums text-muted-foreground">
                   {formatNumber(row.adClicks)}
                 </td>
-                <td className="px-3 py-2.5 font-mono text-[11px]">
+                <td className="px-3 py-2.5 font-mono text-[11.5px] tabular-nums text-muted-foreground">
                   {formatCurrencyDetailed(row.spend)}
                 </td>
-                <td className="px-3 py-2.5 font-mono text-[11px]">
+                <td className="px-3 py-2.5 font-mono text-[11.5px] tabular-nums text-foreground">
                   {row.siteActions === null
                     ? "—"
                     : formatNumber(row.siteActions)}
                 </td>
-                <td className="px-3 py-2.5">
-                  <AssociationBadge
-                    situation={row.situation}
-                    label={row.situationLabel}
-                  />
+                <td className="px-4 py-2.5 text-[11.5px] text-muted-foreground">
+                  {row.situationLabel}
                 </td>
               </tr>
             ))}
@@ -461,27 +694,22 @@ function KeywordsTab({
         </table>
       </div>
 
-      <p className="text-[11px] text-muted-foreground">
-        Custos e cliques:{" "}
-        {reportWindow
-          ? formatRangeLabel(reportWindow.from, reportWindow.to)
-          : "—"}
-        . Ações exibidas: {actionDateLabel ?? "—"}. UTM não confirma a data do
-        clique nem a pesquisa digitada.
-      </p>
-
-      {hasReview ? (
-        <div className="rounded-xl border border-amber-500/30 border-l-4 bg-amber-500/5 px-3.5 py-3">
-          <p className="text-[13px] font-medium text-foreground">
-            Não calcular custo por contato nesta associação.
+      <div className="space-y-1 border-t border-border-subtle px-4 py-2.5 text-[11px] text-muted">
+        <p>
+          Custos e cliques:{" "}
+          {reportWindow
+            ? formatRangeLabel(reportWindow.from, reportWindow.to)
+            : "—"}
+          {" · "}Ações exibidas: {actionDateLabel ?? "—"}.
+        </p>
+        {hasReview ? (
+          <p>
+            Valide IDs, datas de origem e persistência da UTM antes de calcular
+            custo por contato.
           </p>
-          <p className="mt-1 text-[12px] text-muted-foreground">
-            Verifique IDs, datas de origem e persistência da UTM antes de
-            atribuir custos a essa palavra-chave.
-          </p>
-        </div>
-      ) : null}
-    </div>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
@@ -496,39 +724,31 @@ function ContactsTab({
 }) {
   if (contacts.length === 0) {
     return (
-      <p className="rounded-xl border border-border bg-surface px-3.5 py-4 text-[12px] text-muted-foreground">
+      <section className="rounded-xl border border-border bg-surface px-4 py-5 text-[12px] text-muted-foreground">
         Nenhuma ação de contato atribuída à campanha no período selecionado.
-      </p>
+      </section>
     );
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-medium text-foreground">
-            Registros de contato
-          </h3>
-          <p className="mt-0.5 text-[12px] text-muted-foreground">
-            {contacts.length} ações · abra um registro para consultar a origem
-          </p>
-        </div>
-        <span className="rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground">
-          Resultado comercial pendente
+    <section className="rounded-xl border border-border bg-surface">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border-subtle px-4 py-2.5">
+        <h3 className="text-[12px] font-medium text-foreground">
+          Registros de contato
+        </h3>
+        <span className="text-[11px] text-muted">
+          {contacts.length} ações · resultado comercial pendente
         </span>
       </div>
 
-      <ul className="overflow-hidden rounded-xl border border-border bg-surface">
+      <ul className="divide-y divide-border-subtle">
         {contacts.map((contact) => {
           const open = expandedId === contact.id;
           const isForm = contact.kind === "form";
           return (
-            <li
-              key={contact.id}
-              className="border-b border-border-subtle last:border-0"
-            >
-              <div className="flex flex-wrap items-center gap-3 px-3.5 py-3">
-                <p className="w-24 shrink-0 text-[11px] text-muted-foreground">
+            <li key={contact.id} className="px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="w-24 shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
                   {formatContactWhen(contact.at)}
                 </p>
                 <div className="min-w-0 flex-1">
@@ -542,17 +762,17 @@ function ContactsTab({
                 <button
                   type="button"
                   onClick={() => onToggle(contact.id)}
-                  className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
-                    isForm
-                      ? "border-amber-500/40 bg-amber-500/10 text-amber-100"
-                      : "border-border text-muted-foreground hover:text-foreground"
-                  }`}
+                  className="text-[11.5px] text-muted-foreground transition hover:text-foreground"
                 >
-                  {isForm ? "Validar envio" : "A confirmar"}
+                  {open
+                    ? "Fechar"
+                    : isForm
+                      ? "Validar envio"
+                      : "Ver origem"}
                 </button>
               </div>
               {open ? (
-                <div className="border-t border-border-subtle bg-background/40 px-3.5 py-3 text-[11px] text-muted-foreground">
+                <div className="mt-2.5 ml-0 border-l border-border pl-3 text-[11px] text-muted-foreground sm:ml-[6.75rem]">
                   <p>
                     Página:{" "}
                     <span className="font-mono text-foreground">
@@ -560,12 +780,12 @@ function ContactsTab({
                     </span>
                   </p>
                   <p className="mt-1">
-                    Termo registrado na UTM:{" "}
+                    Termo na UTM:{" "}
                     <span className="text-foreground">
                       {contact.utmTermLabel}
                     </span>
                   </p>
-                  <ul className="mt-2 space-y-0.5 font-mono text-[10px]">
+                  <ul className="mt-1.5 space-y-0.5 font-mono text-[10.5px]">
                     {contact.attribution.map(([key, value]) => (
                       <li key={key}>
                         {key}={value}
@@ -579,11 +799,11 @@ function ContactsTab({
         })}
       </ul>
 
-      <p className="text-[11px] text-muted-foreground">
-        As ações estão associadas a identificadores diferentes de visitas. Isso
-        não confirma cinco leads qualificados.
+      <p className="border-t border-border-subtle px-4 py-2.5 text-[11px] text-muted">
+        Ações associadas a identificadores distintos de visitas não confirmam
+        leads qualificados por si só.
       </p>
-    </div>
+    </section>
   );
 }
 
@@ -598,70 +818,88 @@ function DataTab({
   const site = view.sourceComparison.site;
 
   return (
-    <div className="space-y-3">
-      <div className="grid gap-3 md:grid-cols-2">
-        <section className="rounded-xl border border-border bg-surface px-3.5 py-3">
-          <p className="text-[12px] font-medium text-foreground">
-            Google Ads · relatórios recebidos
-          </p>
+    <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-2">
+        <section className="rounded-xl border border-border bg-surface">
+          <div className="border-b border-border-subtle px-4 py-2.5">
+            <h3 className="text-[12px] font-medium text-foreground">
+              Google Ads · relatórios recebidos
+            </h3>
+          </div>
           {ads ? (
-            <dl className="mt-3 space-y-1.5 text-[12px] text-muted-foreground">
-              <div className="flex justify-between gap-3">
-                <dt>Período</dt>
+            <dl className="divide-y divide-border-subtle text-[12px]">
+              <div className="flex justify-between gap-3 px-4 py-2.5">
+                <dt className="text-muted-foreground">Período</dt>
                 <dd className="text-foreground">{ads.periodLabel}</dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt>Investimento da campanha</dt>
-                <dd className="font-mono text-foreground">{ads.spend}</dd>
+              <div className="flex justify-between gap-3 px-4 py-2.5">
+                <dt className="text-muted-foreground">
+                  Investimento da campanha
+                </dt>
+                <dd className="font-mono tabular-nums text-foreground">
+                  {ads.spend}
+                </dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt>Cliques / impressões</dt>
-                <dd className="font-mono text-foreground">
+              <div className="flex justify-between gap-3 px-4 py-2.5">
+                <dt className="text-muted-foreground">Cliques / impressões</dt>
+                <dd className="font-mono tabular-nums text-foreground">
                   {ads.clicks} / {ads.impressions}
                 </dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt>CTR</dt>
-                <dd className="font-mono text-foreground">{ads.ctr}</dd>
+              <div className="flex justify-between gap-3 px-4 py-2.5">
+                <dt className="text-muted-foreground">CTR</dt>
+                <dd className="font-mono tabular-nums text-foreground">
+                  {ads.ctr}
+                </dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt>Conversões no relatório</dt>
-                <dd className="font-mono text-foreground">{ads.conversions}</dd>
+              <div className="flex justify-between gap-3 px-4 py-2.5">
+                <dt className="text-muted-foreground">
+                  Conversões no relatório
+                </dt>
+                <dd className="font-mono tabular-nums text-foreground">
+                  {ads.conversions}
+                </dd>
               </div>
             </dl>
           ) : (
-            <p className="mt-3 text-[12px] text-muted-foreground">
+            <p className="px-4 py-4 text-[12px] text-muted-foreground">
               Nenhum relatório importado.
             </p>
           )}
         </section>
 
-        <section className="rounded-xl border border-border bg-surface px-3.5 py-3">
-          <p className="text-[12px] font-medium text-foreground">
-            Site · rastreador próprio
-          </p>
+        <section className="rounded-xl border border-border bg-surface">
+          <div className="border-b border-border-subtle px-4 py-2.5">
+            <h3 className="text-[12px] font-medium text-foreground">
+              Site · rastreador próprio
+            </h3>
+          </div>
           {site ? (
-            <dl className="mt-3 space-y-1.5 text-[12px] text-muted-foreground">
-              <div className="flex justify-between gap-3">
-                <dt>Período exibido</dt>
+            <dl className="divide-y divide-border-subtle text-[12px]">
+              <div className="flex justify-between gap-3 px-4 py-2.5">
+                <dt className="text-muted-foreground">Período exibido</dt>
                 <dd className="text-foreground">{site.periodLabel}</dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt>Visitas</dt>
-                <dd className="font-mono text-foreground">{site.visits}</dd>
+              <div className="flex justify-between gap-3 px-4 py-2.5">
+                <dt className="text-muted-foreground">Visitas</dt>
+                <dd className="font-mono tabular-nums text-foreground">
+                  {site.visits}
+                </dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt>Ações de contato</dt>
-                <dd className="font-mono text-foreground">
+              <div className="flex justify-between gap-3 px-4 py-2.5">
+                <dt className="text-muted-foreground">Ações de contato</dt>
+                <dd className="font-mono tabular-nums text-foreground">
                   {site.contactActions}
                 </dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt>Datas das ações</dt>
+              <div className="flex justify-between gap-3 px-4 py-2.5">
+                <dt className="text-muted-foreground">Datas das ações</dt>
                 <dd className="text-foreground">{site.actionDates}</dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt>Data do clique de origem</dt>
+              <div className="flex justify-between gap-3 px-4 py-2.5">
+                <dt className="text-muted-foreground">
+                  Data do clique de origem
+                </dt>
                 <dd className="text-foreground">{site.clickDate}</dd>
               </div>
             </dl>
@@ -670,29 +908,30 @@ function DataTab({
       </div>
 
       {!view.periodAligned && alignPeriodHref ? (
-        <a
-          href={alignPeriodHref}
-          className="inline-flex rounded-lg border border-border bg-background px-3 py-1.5 text-[12px] font-medium text-foreground transition hover:bg-surface-elevated"
-        >
-          Usar período do relatório
-        </a>
+        <div>
+          <a
+            href={alignPeriodHref}
+            className="inline-flex rounded-lg border border-border bg-surface px-3 py-1.5 text-[12px] font-medium text-foreground transition hover:bg-surface-elevated"
+          >
+            Usar período do relatório
+          </a>
+        </div>
       ) : null}
 
-      <section className="rounded-xl border border-border bg-surface px-3.5 py-3">
-        <p className="text-[12px] font-medium text-foreground">
-          Validações antes de comparar
-        </p>
+      <section className="rounded-xl border border-border bg-surface">
+        <div className="border-b border-border-subtle px-4 py-2.5">
+          <h3 className="text-[12px] font-medium text-foreground">
+            Validações antes de comparar
+          </h3>
+        </div>
         {view.validations.length === 0 ? (
-          <p className="mt-2 text-[12px] text-muted-foreground">
+          <p className="px-4 py-4 text-[12px] text-muted-foreground">
             Nenhuma divergência encontrada neste recorte.
           </p>
         ) : (
-          <ul className="mt-3 space-y-2.5">
+          <ul className="divide-y divide-border-subtle">
             {view.validations.map((item) => (
-              <li
-                key={item.id}
-                className="rounded-lg border border-border-subtle border-l-4 border-l-amber-500/60 bg-background/40 px-3 py-2.5"
-              >
+              <li key={item.id} className="px-4 py-3">
                 <p className="text-[13px] font-medium text-foreground">
                   {item.title}
                 </p>
@@ -706,18 +945,25 @@ function DataTab({
       </section>
 
       {view.imports.length > 0 ? (
-        <section className="rounded-xl border border-border bg-surface px-3.5 py-3">
-          <p className="text-[11px] uppercase tracking-wider text-muted">
-            Arquivos recebidos
-          </p>
-          <ul className="mt-2 divide-y divide-border-subtle text-[12px]">
+        <section className="rounded-xl border border-border bg-surface">
+          <div className="border-b border-border-subtle px-4 py-2.5">
+            <h3 className="text-[12px] font-medium text-foreground">
+              Arquivos recebidos
+            </h3>
+          </div>
+          <ul className="divide-y divide-border-subtle text-[12px]">
             {view.imports.map((item) => (
-              <li key={item.id} className="py-2">
-                <p className="font-medium">{item.fileName}</p>
-                <p className="text-[11px] text-muted-foreground">
+              <li
+                key={item.id}
+                className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5"
+              >
+                <span className="font-medium text-foreground">
+                  {item.fileName}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
                   {REPORT_TYPE_LABEL[item.reportType] ?? item.reportType} ·{" "}
                   {item.periodLabel}
-                </p>
+                </span>
               </li>
             ))}
           </ul>

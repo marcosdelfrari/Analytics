@@ -99,6 +99,16 @@ function ReportsSectionTabsInner({
     [platform, tracking],
   );
 
+  function selectSection(id: SectionTab) {
+    if (id === active) return;
+    startTabTransition(() => setActive(id));
+  }
+
+  function selectPlatform(id: ReportMediaFilter) {
+    if (id === platform) return;
+    startTabTransition(() => setPlatform(id));
+  }
+
   const panelContent = useMemo(() => {
     if (!tracking?.ready) {
       if (active === "events") {
@@ -167,16 +177,6 @@ function ReportsSectionTabsInner({
 
   const panelLoading = navigationPending || tabPending;
 
-  function selectSection(id: SectionTab) {
-    if (id === active) return;
-    startTabTransition(() => setActive(id));
-  }
-
-  function selectPlatform(id: ReportMediaFilter) {
-    if (id === platform) return;
-    startTabTransition(() => setPlatform(id));
-  }
-
   return (
     <div className="space-y-3">
       <section
@@ -198,55 +198,61 @@ function ReportsSectionTabsInner({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-start gap-2 border-t border-border px-3 py-2">
-          <div
-            className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
-            role="tablist"
-            aria-label="Seções do relatório"
-          >
-            {TABS.map((item) => {
-              const isSelected = active === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  disabled={panelLoading}
-                  onClick={() => selectSection(item.id)}
-                  className={`${tabClass(isSelected)} disabled:cursor-wait disabled:opacity-70`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
+        <div className="flex flex-wrap items-center justify-start gap-x-4 gap-y-2 border-t border-border px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-muted">Visão</span>
+            <div
+              className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
+              role="tablist"
+              aria-label="Seções do tráfego"
+            >
+              {TABS.map((item) => {
+                const isSelected = active === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    disabled={panelLoading}
+                    onClick={() => selectSection(item.id)}
+                    className={`${tabClass(isSelected)} disabled:cursor-wait disabled:opacity-70`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div
-            className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
-            role="tablist"
-            aria-label="Origem da mídia"
-          >
-            {MEDIA_TABS.map((item) => {
-              const selected = platform === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  disabled={panelLoading}
-                  onClick={() => selectPlatform(item.id)}
-                  className={`${mediaChipClass(item.id, selected)} disabled:cursor-wait disabled:opacity-70`}
-                >
-                  {item.id === "google" || item.id === "meta" ? (
-                    <PlatformLogoLabel platform={item.id} size={14} />
-                  ) : (
-                    item.label
-                  )}
-                </button>
-              );
-            })}
+          <div className="flex max-w-full flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-muted">Origem</span>
+            <div
+              className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border bg-background p-0.5"
+              role="tablist"
+              aria-label="Origem da mídia"
+            >
+              {MEDIA_TABS.map((item) => {
+                const selected = platform === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    disabled={panelLoading}
+                    onClick={() => selectPlatform(item.id)}
+                    className={`${mediaChipClass(item.id, selected)} disabled:cursor-wait disabled:opacity-70`}
+                  >
+                    {item.id === "google" || item.id === "meta" ? (
+                      <PlatformLogoLabel platform={item.id} size={14} />
+                    ) : (
+                      item.label
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>

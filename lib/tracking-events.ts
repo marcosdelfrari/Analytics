@@ -35,6 +35,83 @@ export function isSiteConversionEvent(eventName: string | null | undefined) {
   return SITE_CONVERSION_EVENT_NAMES.has(eventName.trim().toLowerCase());
 }
 
+const POST_CONVERSION_PATH_KEYWORDS = [
+  "obrigado",
+  "obrigada",
+  "thank-you",
+  "thanks",
+  "thankyou",
+  "sucesso",
+  "confirmacao",
+  "confirmado",
+  "confirmation",
+  "success",
+  "pedido-recebido",
+  "compra-finalizada",
+  "cadastro-realizado",
+  "recebemos",
+] as const;
+
+export function normalizePagePath(path: string): string {
+  const withoutQuery = path.split("?")[0]!.split("#")[0]!.trim() || "/";
+  const lower = withoutQuery.toLowerCase();
+  if (lower.length > 1 && lower.endsWith("/")) {
+    return lower.slice(0, -1);
+  }
+  return lower || "/";
+}
+
+function pathMatchesSlugKeywords(
+  path: string,
+  keywords: readonly string[],
+): boolean {
+  const normalized = normalizePagePath(path);
+  const segments = normalized.split("/").filter(Boolean);
+  const last = segments[segments.length - 1] ?? "";
+  const slug = last.replace(/\.html?$/, "");
+
+  return keywords.some((keyword) => {
+    if (slug === keyword || normalized === `/${keyword}`) return true;
+    return (
+      slug.startsWith(`${keyword}-`) ||
+      slug.startsWith(`${keyword}_`) ||
+      slug.endsWith(`-${keyword}`) ||
+      slug.endsWith(`_${keyword}`)
+    );
+  });
+}
+
+/** Página de agradecimento/confirmação — visitas esperadas, conversão ocorre na etapa anterior. */
+export function isPostConversionPath(path: string): boolean {
+  return pathMatchesSlugKeywords(path, POST_CONVERSION_PATH_KEYWORDS);
+}
+
+const INFORMATIONAL_PATH_KEYWORDS = [
+  "legal",
+  "politica",
+  "politicas",
+  "privacidade",
+  "termos",
+  "lgpd",
+  "cookies",
+  "cookie",
+  "disclaimer",
+  "privacy",
+  "terms",
+  "condicoes",
+  "condicoes-de-uso",
+] as const;
+
+/** Páginas institucionais/políticas — não são landing de conversão. */
+export function isInformationalPath(path: string): boolean {
+  return pathMatchesSlugKeywords(path, INFORMATIONAL_PATH_KEYWORDS);
+}
+
+/** Excluir de insights de CTA, vazamento e escala de landing. */
+export function shouldExcludeFromLandingInsights(path: string): boolean {
+  return isPostConversionPath(path) || isInformationalPath(path);
+}
+
 export function siteConversionTrackSnippet(
   eventName: string = SITE_CONVERSION_EVENT_NAME,
 ) {

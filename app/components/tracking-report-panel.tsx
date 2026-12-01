@@ -90,7 +90,7 @@ export function TrackingReportPanel({
           value={formatNumber(metrics.visitors)}
         />
         <MetricCard
-          label="Navegações"
+          label="Visualizações"
           value={formatNumber(metrics.pageviews)}
         />
         <MetricCard
@@ -116,7 +116,12 @@ export function TrackingReportPanel({
         ) : null}
       </section>
 
-      {showChart ? <SiteTrafficChart points={tracking.points} /> : null}
+      {showChart ? (
+        <SiteTrafficChart
+          points={tracking.points}
+          periodLabel={tracking.period}
+        />
+      ) : null}
 
       {showBreakdown && (
         <TrackingBreakdownTables
