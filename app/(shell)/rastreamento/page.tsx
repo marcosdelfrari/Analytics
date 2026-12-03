@@ -18,9 +18,9 @@ import { InstallationTestPanel } from "@/app/(shell)/rastreamento/installation-t
 import { orderedParamEntries } from "@/lib/tracking-attribution";
 import {
   ensureTrackingSite,
+  fetchTrackingSnippet,
   listAllowedDomains,
   listRecentHits,
-  trackingSnippet,
 } from "@/lib/tracking";
 
 const eventSnippet = siteConversionTrackSnippet();
@@ -55,11 +55,11 @@ async function TrackingPageContent() {
       );
     }
     const site = await ensureTrackingSite(companyId);
-    const [hits, domains] = await Promise.all([
+    const [hits, domains, snippet] = await Promise.all([
       listRecentHits(site.id),
       listAllowedDomains(site.id),
+      fetchTrackingSnippet(site.publicKey),
     ]);
-    const snippet = trackingSnippet(site.publicKey);
 
     return (
       <AppShellMain

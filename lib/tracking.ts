@@ -17,9 +17,25 @@ const MAX_ALLOWED_DOMAINS = 20;
 
 export { coletaOrigin };
 
+/** Bloco local (fallback, sem SRI) caso a Fractal API esteja fora do ar. */
 export function trackingSnippet(publicKey: string) {
   const src = `${coletaOrigin()}/tracker.js?key=${encodeURIComponent(publicKey)}`;
   return `<script async src="${src}"></script>`;
+}
+
+/** Busca na Fractal API a tag versionada com SRI (`integrity` + `crossorigin`). */
+export async function fetchTrackingSnippet(publicKey: string) {
+  try {
+    const response = await fetch(
+      `${coletaOrigin()}/v1/tracking/snippet?key=${encodeURIComponent(publicKey)}`,
+      { cache: "no-store" },
+    );
+    if (!response.ok) return trackingSnippet(publicKey);
+    const body = (await response.json()) as { html?: string };
+    return body.html ?? trackingSnippet(publicKey);
+  } catch {
+    return trackingSnippet(publicKey);
+  }
 }
 
 /** Site e chave de coleta exclusivos desta empresa (1:1). */

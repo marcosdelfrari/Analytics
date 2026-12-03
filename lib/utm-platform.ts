@@ -40,8 +40,12 @@ export function sqlSourceMatchesPlatform(platform: Platform) {
   return `(source ~* 'facebook|meta|instagram|^fb$|^ig$')`;
 }
 
-const SQL_SOURCE_GOOGLE = `(source ~* 'google|adwords|googleads')`;
-const SQL_SOURCE_META = `(source ~* 'facebook|meta|instagram|^fb$|^ig$')`;
+/** Meios inferidos pelo tracker para tráfego não pago (busca orgânica e referência). */
+const SQL_UNPAID_MEDIUM = `('organic', 'referral')`;
+
+const SQL_SOURCE_PAID = `(LOWER(COALESCE(medium, '')) NOT IN ${SQL_UNPAID_MEDIUM})`;
+const SQL_SOURCE_GOOGLE = `(source ~* 'google|adwords|googleads' AND ${SQL_SOURCE_PAID})`;
+const SQL_SOURCE_META = `(source ~* 'facebook|meta|instagram|^fb$|^ig$' AND ${SQL_SOURCE_PAID})`;
 const SQL_SOURCE_NONE = `(NULLIF(TRIM(source), '') IS NULL OR source = '(sem origem)')`;
 
 /** Filtro de origem na tabela agregada de atribuição. */
@@ -53,8 +57,9 @@ export function sqlSourceMatchesMediaOrigin(origin: TrackingMediaOrigin) {
 }
 
 const SQL_HIT_SOURCE = `NULLIF(TRIM(params->>'utm_source'), '')`;
-const SQL_HIT_GOOGLE = `(${SQL_HIT_SOURCE} ~* 'google|adwords|googleads')`;
-const SQL_HIT_META = `(${SQL_HIT_SOURCE} ~* 'facebook|meta|instagram|^fb$|^ig$')`;
+const SQL_HIT_PAID = `(LOWER(COALESCE(params->>'utm_medium', '')) NOT IN ${SQL_UNPAID_MEDIUM})`;
+const SQL_HIT_GOOGLE = `(${SQL_HIT_SOURCE} ~* 'google|adwords|googleads' AND ${SQL_HIT_PAID})`;
+const SQL_HIT_META = `(${SQL_HIT_SOURCE} ~* 'facebook|meta|instagram|^fb$|^ig$' AND ${SQL_HIT_PAID})`;
 const SQL_HIT_NONE = `(${SQL_HIT_SOURCE} IS NULL)`;
 
 /** Filtro de origem nos hits brutos (`params` JSON). */

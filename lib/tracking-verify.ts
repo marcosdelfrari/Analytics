@@ -18,8 +18,8 @@ function detectTrackerInHtml(html: string, publicKey: string) {
   const origin = coletaOrigin().toLowerCase();
 
   const foundTrackerScript =
-    lower.includes("/tracker.js") &&
-    (lower.includes(origin) || lower.includes("tracker.js?key="));
+    /\/tracker(\.[0-9a-f]{12})?\.js/.test(lower) &&
+    (lower.includes(origin) || /tracker(\.[0-9a-f]{12})?\.js\?key=/.test(lower));
 
   const encodedKey = encodeURIComponent(publicKey).toLowerCase();
   const foundPublicKey =
