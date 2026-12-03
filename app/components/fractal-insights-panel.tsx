@@ -7,11 +7,13 @@ import {
   resolveTopUtmCampaigns,
   resolveTopUtmTerms,
 } from "@/lib/fractal-utm-highlights";
+import { FractalValueHighlights } from "@/app/components/fractal-value-highlights";
 import {
   FRACTAL_STATUS_LABEL,
   type FractalActionTarget,
   type FractalInsightsReport,
 } from "@/lib/fractal-insights";
+import { buildFractalValueHighlights } from "@/lib/fractal-value-highlights";
 import type {
   SiteTrackingAnalytics,
   UtmHighlightRow,
@@ -136,6 +138,10 @@ export function FractalInsightsPanel({
     () => (tracking?.ready ? resolveTopUtmTerms(tracking, 5) : []),
     [tracking],
   );
+  const valueHighlights = useMemo(
+    () => buildFractalValueHighlights(tracking),
+    [tracking],
+  );
 
   return (
     <div className="space-y-4">
@@ -168,48 +174,8 @@ export function FractalInsightsPanel({
         </section>
       ) : null}
 
-      <section className="rounded-xl border border-border bg-surface">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-2.5">
-          <h2 className="text-[12px] font-medium text-foreground">
-            Leitura do período
-          </h2>
-          <span
-            className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium ${statusBadgeClass(report.status)}`}
-          >
-            {FRACTAL_STATUS_LABEL[report.status]}
-          </span>
-        </div>
-        <div className="space-y-1.5 px-4 py-3.5">
-          <p className="text-[14px] font-medium leading-snug text-foreground">
-            {report.reading.headline}
-          </p>
-          <p className="text-[12px] leading-relaxed text-muted-foreground">
-            {report.reading.summary}
-          </p>
-        </div>
-      </section>
-
-      {report.observations.length > 0 ? (
-        <section className="rounded-xl border border-border bg-surface">
-          <div className="flex items-center justify-between border-b border-border-subtle px-4 py-2.5">
-            <h2 className="text-[12px] font-medium text-foreground">Insights</h2>
-            <span className="font-mono text-[11px] text-muted">
-              {report.observations.length}
-            </span>
-          </div>
-          <ul className="divide-y divide-border-subtle">
-            {report.observations.map((item) => (
-              <li key={item.id} className="px-4 py-3">
-                <p className="text-[12.5px] font-medium text-foreground">
-                  {item.title}
-                </p>
-                <p className="mt-0.5 text-[12px] leading-relaxed text-muted-foreground">
-                  {item.detail}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {valueHighlights.length > 0 ? (
+        <FractalValueHighlights cards={valueHighlights} />
       ) : null}
 
       <section className="rounded-xl border border-border bg-surface">
@@ -220,8 +186,10 @@ export function FractalInsightsPanel({
             </h2>
             <p className="mt-0.5 text-[11px] text-muted">{report.headline}</p>
           </div>
-          <span className="shrink-0 font-mono text-[11px] text-muted">
-            {report.actions.length}
+          <span
+            className={`shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-medium ${statusBadgeClass(report.status)}`}
+          >
+            {FRACTAL_STATUS_LABEL[report.status]}
           </span>
         </div>
 
@@ -253,6 +221,45 @@ export function FractalInsightsPanel({
             </li>
           ))}
         </ul>
+      </section>
+
+      {report.observations.length > 0 ? (
+        <section className="rounded-xl border border-border bg-surface">
+          <div className="flex items-center justify-between border-b border-border-subtle px-4 py-2.5">
+            <h2 className="text-[12px] font-medium text-foreground">Insights</h2>
+            <span className="font-mono text-[11px] text-muted">
+              {report.observations.length}
+            </span>
+          </div>
+          <ul className="divide-y divide-border-subtle">
+            {report.observations.map((item) => (
+              <li key={item.id} className="px-4 py-3">
+                <p className="text-[12.5px] font-medium text-foreground">
+                  {item.title}
+                </p>
+                <p className="mt-0.5 text-[12px] leading-relaxed text-muted-foreground">
+                  {item.detail}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section className="rounded-xl border border-border bg-surface">
+        <div className="border-b border-border-subtle px-4 py-2.5">
+          <h2 className="text-[12px] font-medium text-foreground">
+            Leitura do período
+          </h2>
+        </div>
+        <div className="space-y-1.5 px-4 py-3.5">
+          <p className="text-[14px] font-medium leading-snug text-foreground">
+            {report.reading.headline}
+          </p>
+          <p className="text-[12px] leading-relaxed text-muted-foreground">
+            {report.reading.summary}
+          </p>
+        </div>
       </section>
 
       {tracking?.ready ? (
