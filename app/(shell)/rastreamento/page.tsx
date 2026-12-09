@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { isSystemAdminAccount } from "@/lib/access-roles";
 import { connection } from "next/server";
@@ -15,6 +16,8 @@ import {
 } from "@/lib/tracking-events";
 import { AllowedDomainsPanel } from "@/app/(shell)/rastreamento/allowed-domains-panel";
 import { InstallationTestPanel } from "@/app/(shell)/rastreamento/installation-test-panel";
+import { FractalLeadNotificationCard } from "@/app/components/fractal-lead-notification-card";
+import { buildCommercialLeadNotification } from "@/lib/commercial-lead-notification";
 import { orderedParamEntries } from "@/lib/tracking-attribution";
 import {
   ensureTrackingSite,
@@ -66,6 +69,14 @@ async function TrackingPageContent() {
         title="Script"
         subtitle="Chave e script exclusivos desta conta de cliente"
         planActive={planActive}
+        headerActions={
+          <Link
+            href="/rastreamento/log"
+            className="rounded-lg border border-border bg-background px-3 py-1.5 text-[11px] font-medium text-foreground transition hover:bg-surface-elevated"
+          >
+            Log do tracker →
+          </Link>
+        }
       >
         <ScriptPanels snippet={snippet} hits={hits} domains={domains} />
       </AppShellMain>
@@ -215,13 +226,43 @@ function ScriptPanels({
                   <p className="mt-1 truncate font-mono text-[12px] text-muted-foreground">
                     {hit.path}
                   </p>
-                  {params.length > 0 && (
-                    <p className="mt-2 break-all text-[12px] text-foreground">
+                  {isConversion ? (
+                    <div className="mt-3">
+                      <FractalLeadNotificationCard
+                        eyebrow="Fractal · Alerta comercial"
+                        notification={buildCommercialLeadNotification({
+                          kind: (() => {
+                            const props =
+                              hit.properties &&
+                              typeof hit.properties === "object" &&
+                              !Array.isArray(hit.properties)
+                                ? (hit.properties as Record<string, unknown>)
+                                : {};
+                            const botao = String(props.botao ?? "").toLowerCase();
+                            const origem = String(props.origem ?? "").toLowerCase();
+                            if (botao.includes("whatsapp")) return "whatsapp" as const;
+                            if (
+                              origem.includes("formulario") ||
+                              origem.includes("formulário")
+                            ) {
+                              return "form" as const;
+                            }
+                            return "other" as const;
+                          })(),
+                          params: hit.params,
+                          properties: hit.properties,
+                          visitorId: hit.visitorId,
+                          deviceType: hit.deviceType,
+                        })}
+                      />
+                    </div>
+                  ) : params.length > 0 ? (
+                    <p className="mt-2 break-all text-[12px] text-muted-foreground">
                       {params
                         .map(([key, value]) => `${key}=${value}`)
                         .join(" · ")}
                     </p>
-                  )}
+                  ) : null}
                 </li>
               );
             })}

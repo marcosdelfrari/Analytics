@@ -228,6 +228,26 @@ export function NavIcon({
           />
         </svg>
       );
+    case "log":
+      return (
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
+          <rect
+            x="3"
+            y="2.5"
+            width="10"
+            height="11"
+            rx="1.5"
+            stroke="currentColor"
+            strokeWidth="1.35"
+          />
+          <path
+            d="M5.5 5.5H10.5M5.5 8H10.5M5.5 10.5H8.5"
+            stroke="currentColor"
+            strokeWidth="1.35"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
     case "params":
       return (
         <svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>

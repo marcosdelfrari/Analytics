@@ -13,6 +13,7 @@ import {
   jsonStringEntries,
   listEventHitHistory,
   listPageHitHistory,
+  listVisitorJourneyHits,
   trackingSiteForCompany,
 } from "@/lib/tracking";
 import type { TrackingMediaOrigin } from "@/lib/utm-platform";
@@ -107,12 +108,21 @@ export async function GET(request: Request) {
       path,
       parsed.window,
     );
+    const visitorIds = hits
+      .map((hit) => hit.visitorId)
+      .filter((id): id is string => Boolean(id));
+    const journeyHits = await listVisitorJourneyHits(
+      site.id,
+      visitorIds,
+      parsed.window,
+    );
     return NextResponse.json({
       type,
       value: path,
       total,
       limit: HIT_HISTORY_LIMIT,
       hits: hits.map(serializeHit),
+      journeyHits: journeyHits.map(serializeHit),
     });
   }
 
@@ -128,6 +138,14 @@ export async function GET(request: Request) {
       parsed.window,
       origin,
     );
+    const visitorIds = hits
+      .map((hit) => hit.visitorId)
+      .filter((id): id is string => Boolean(id));
+    const journeyHits = await listVisitorJourneyHits(
+      site.id,
+      visitorIds,
+      parsed.window,
+    );
     return NextResponse.json({
       type,
       value: name,
@@ -135,6 +153,7 @@ export async function GET(request: Request) {
       total,
       limit: HIT_HISTORY_LIMIT,
       hits: hits.map(serializeHit),
+      journeyHits: journeyHits.map(serializeHit),
     });
   }
 

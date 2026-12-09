@@ -6,6 +6,8 @@ type HitRow = {
   createdAt: Date;
   path: string;
   name: string;
+  visitorId?: string | null;
+  deviceType?: string | null;
   params: unknown;
   properties: unknown;
 };
@@ -75,6 +77,10 @@ export function mapContactHits(hits: HitRow[]): ContactActionRow[] {
       utmTermLabel: utmTerm ? utmTerm : "Termo registrado na UTM",
       commercialOutcome: "pending",
       attribution: orderedParamEntries(hit.params),
+      visitorId: hit.visitorId ?? null,
+      deviceType: hit.deviceType ?? null,
+      contextProperties:
+        Object.keys(properties).length > 0 ? properties : undefined,
     };
   });
 }

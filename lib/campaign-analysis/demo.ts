@@ -202,9 +202,17 @@ const demoContacts: ContactActionRow[] = [
     utmTermLabel: "camisetas para formaturas",
     commercialOutcome: "pending",
     attribution: [
+      ["utm_source", "google"],
+      ["utm_medium", "cpc"],
       ["utm_campaign", DEMO_CAMPAIGN],
+      ["utm_content", "pesquisa_01"],
       ["utm_term", "camisetas para formaturas"],
+      ["gclid", "demo-gclid"],
+      ["gad_campaignid", "24150989666"],
     ],
+    visitorId: "c17f7f97-demo",
+    deviceType: "mobile",
+    contextProperties: { grupo: "Formaturas", anuncio: "Pesquisa 01" },
   },
   {
     id: "demo-2",

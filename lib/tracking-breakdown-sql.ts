@@ -406,6 +406,7 @@ type ContactHitRow = {
   path: string;
   name: string;
   visitorId: string | null;
+  deviceType: string | null;
   params: unknown;
   properties: unknown;
 };
@@ -436,21 +437,41 @@ export async function listGoogleCampaignsFromHits(
     .sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
 
-export async function listCampaignContactHits(
+const SQL_HIT_WHATSAPP_CLICK = `(
+  LOWER(TRIM(COALESCE(properties->>'botao', ''))) LIKE '%whatsapp%'
+  OR LOWER(TRIM(COALESCE(name, ''))) LIKE '%whatsapp%'
+)`;
+
+const SQL_HIT_FORM_ACTION = `(
+  LOWER(TRIM(COALESCE(properties->>'origem', ''))) LIKE '%formulario%'
+  OR LOWER(TRIM(COALESCE(properties->>'origem', ''))) LIKE '%formulário%'
+)`;
+
+const SQL_HIT_SITE_ACTION = `(
+  kind = 'event'
+  AND (
+    ${SQL_HIT_CONVERSION}
+    OR ${SQL_HIT_WHATSAPP_CLICK}
+    OR ${SQL_HIT_FORM_ACTION}
+  )
+)`;
+
+/** Eventos do site atribuíveis a campanhas Google (WhatsApp, formulário, evento contato/lead). */
+export async function listGoogleSiteActionHits(
   siteId: string,
   window: TrackingWindow,
-  campaign: string,
 ) {
   const createdFrom = dateKeyToUtc(window.from);
   const createdToExclusive = dateKeyToUtc(addDaysToKey(window.to, 1));
   const originSql = sqlHitSourceMatchesMediaOrigin("google");
-  const rows = await prisma.$queryRawUnsafe<ContactHitRow[]>(
+  return prisma.$queryRawUnsafe<ContactHitRow[]>(
     `SELECT
        id,
        created_at AS "createdAt",
        path,
        name,
        visitor_id AS "visitorId",
+       device_type AS "deviceType",
        params,
        properties
      FROM tracking.mov_hit
@@ -458,16 +479,34 @@ export async function listCampaignContactHits(
        AND created_at >= $2
        AND created_at < $3
        AND ${originSql}
-       AND ${SQL_HIT_CONVERSION}
-       AND LOWER(TRIM(params->>'utm_campaign')) = LOWER(TRIM($4))
+       AND ${SQL_HIT_SITE_ACTION}
      ORDER BY created_at DESC
-     LIMIT 200`,
+     LIMIT 500`,
     siteId,
     createdFrom,
     createdToExclusive,
-    campaign,
   );
-  return rows;
+}
+
+/** @deprecated Use `listGoogleSiteActionHits` e filtre campanha no app. */
+export async function listCampaignContactHits(
+  siteId: string,
+  window: TrackingWindow,
+  campaign: string,
+) {
+  const rows = await listGoogleSiteActionHits(siteId, window);
+  const needle = campaign.trim().toLowerCase();
+  return rows.filter((row) => {
+    if (!needle) return true;
+    const params =
+      row.params && typeof row.params === "object" && !Array.isArray(row.params)
+        ? (row.params as Record<string, unknown>)
+        : {};
+    const utm = String(params.utm_campaign ?? "")
+      .trim()
+      .toLowerCase();
+    return utm === needle;
+  });
 }
 
 export type UtmHighlightRow = {

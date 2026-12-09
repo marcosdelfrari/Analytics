@@ -67,7 +67,7 @@ async function CampaignsPageContent({
       title={title}
       subtitle={clientSubtitle(
         planActive,
-        analysis.demo ? "Demonstração · relatórios" : "Relatórios",
+        analysis.demo ? "Demonstração · inteligência" : "Inteligência",
       )}
       planActive={planActive}
       headerActions={<RefreshReportsButton />}

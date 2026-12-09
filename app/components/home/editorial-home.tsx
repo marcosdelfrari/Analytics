@@ -7,6 +7,8 @@ import Link from "next/link";
 import { type CSSProperties, useRef, useState, type TouchEvent } from "react";
 import { ArtworkWithNoise } from "@/app/components/home/artwork-with-noise";
 import { HeroWhiteNoise } from "@/app/components/home/hero-white-noise";
+import { FractalLeadNotificationCard } from "@/app/components/fractal-lead-notification-card";
+import { COMMERCIAL_LEAD_NOTIFICATION_EXAMPLE } from "@/lib/commercial-lead-notification";
 import { fractalLandingFaqs } from "@/lib/fractal-faq";
 import { subscriptionPlans, whatsAppCheckoutUrl } from "@/lib/subscription-plans";
 import skyArt from "@/public/ceu.webp";
@@ -911,44 +913,10 @@ export function EditorialHome() {
                           )}
                         </div>
 
-                        <div className="mt-3 space-y-2">
-                          <div className="rounded-[8px] border border-[#EAEAEA] bg-white p-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="truncate text-[12px] font-semibold text-[#111111]">
-                                Mariana Souza · (11) 99812-••••
-                              </p>
-                              <span className="shrink-0 text-[10px] font-medium text-[#1D8CFF]">
-                                há 2 min
-                              </span>
-                            </div>
-                            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
-                              <span className="rounded bg-[#EFF6FF] px-2 py-0.5 font-medium text-[#1D8CFF]">
-                                utm_source=meta
-                              </span>
-                              <span className="rounded bg-[#F3F4F6] px-2 py-0.5 text-[#4B5563]">
-                                campanha_escala
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="rounded-[8px] border border-[#EAEAEA] bg-white p-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="truncate text-[12px] font-semibold text-[#111111]">
-                                Rafael Costa · (31) 99140-••••
-                              </p>
-                              <span className="shrink-0 text-[10px] font-medium text-[#6B7280]">
-                                há 9 min
-                              </span>
-                            </div>
-                            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
-                              <span className="rounded bg-[#EFF6FF] px-2 py-0.5 font-medium text-[#1D8CFF]">
-                                utm_source=google
-                              </span>
-                              <span className="rounded bg-[#F3F4F6] px-2 py-0.5 text-[#4B5563]">
-                                busca_institucional
-                              </span>
-                            </div>
-                          </div>
+                        <div className="mt-3 [&_article]:border-[#EAEAEA] [&_article]:bg-white [&_article]:shadow-none">
+                          <FractalLeadNotificationCard
+                            notification={COMMERCIAL_LEAD_NOTIFICATION_EXAMPLE}
+                          />
                         </div>
                       </motion.div>
                     )}

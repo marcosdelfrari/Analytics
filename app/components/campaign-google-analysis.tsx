@@ -8,27 +8,20 @@ import {
   useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
-import { CampaignAnalysisPanel } from "@/app/components/campaign-analysis-panel";
+import { CampaignIntelligencePanel } from "@/app/components/campaign-intelligence-panel";
+import { campaignsMatch } from "@/lib/campaign-analysis/campaign-match";
 import { buildCampaignAnalysis } from "@/lib/campaign-analysis/build";
 import {
-  clearLocalCampaignImports,
-  localImportsForBuild,
-  saveLocalCampaignImport,
-} from "@/lib/campaign-analysis/local-imports";
-import { parseGoogleAdsCsv } from "@/lib/campaign-analysis/parse-google-ads-csv";
+  clearCampaignImports,
+  importsForBuild,
+  migrateLegacyLocalStorage,
+  readCampaignImports,
+  readInsightFollowUps,
+  saveInsightFollowUp,
+  upsertCampaignImports,
+} from "@/lib/campaign-analysis/import-storage";
 import type { CampaignAnalysisView } from "@/lib/campaign-analysis/types";
-import { formatRangeLabel } from "@/lib/report-period";
 import type { SiteTrackingAnalytics } from "@/lib/tracking-analytics-shared";
-
-const SLOT_LABEL: Record<"ad" | "keyword", string> = {
-  ad: "Anúncios",
-  keyword: "Palavras-chave",
-};
-
-type StagedFiles = {
-  ad: File | null;
-  keyword: File | null;
-};
 
 export function CampaignGoogleAnalysis({
   companyId,
@@ -43,24 +36,36 @@ export function CampaignGoogleAnalysis({
 }) {
   const router = useRouter();
   const [importTick, setImportTick] = useState(0);
-  const [staged, setStaged] = useState<StagedFiles>({ ad: null, keyword: null });
-  const [generated, setGenerated] = useState(baseAnalysis.demo);
-  const [generating, startGenerate] = useTransition();
-  const [flash, setFlash] = useState<string | null>(null);
+  const [followUpTick, setFollowUpTick] = useState(0);
+  const [records, setRecords] = useState<
+    Awaited<ReturnType<typeof readCampaignImports>>
+  >([]);
+  const [followUps, setFollowUps] = useState<
+    Awaited<ReturnType<typeof readInsightFollowUps>>
+  >({});
+  const [busy, startBusy] = useTransition();
 
-  const bumpImports = useCallback(() => {
+  const reload = useCallback(async () => {
+    if (!companyId || baseAnalysis.demo) return;
+    await migrateLegacyLocalStorage(companyId);
+    const [imports, states] = await Promise.all([
+      readCampaignImports(companyId),
+      readInsightFollowUps(companyId),
+    ]);
+    setRecords(imports);
+    setFollowUps(states);
     setImportTick((n) => n + 1);
-  }, []);
+  }, [baseAnalysis.demo, companyId]);
 
   useEffect(() => {
-    bumpImports();
-  }, [bumpImports]);
+    void reload();
+  }, [reload]);
 
   const savedImports = useMemo(() => {
     if (!companyId || baseAnalysis.demo) return [];
     void importTick;
-    return localImportsForBuild(companyId);
-  }, [baseAnalysis.demo, companyId, importTick]);
+    return importsForBuild(records);
+  }, [baseAnalysis.demo, companyId, importTick, records]);
 
   const view = useMemo(() => {
     if (!companyId || baseAnalysis.demo) {
@@ -73,10 +78,24 @@ export function CampaignGoogleAnalysis({
       ...new Set([...baseAnalysis.campaignOptions, ...fromImports]),
     ].sort((a, b) => a.localeCompare(b, "pt-BR"));
 
-    const campaign =
+    const importCampaign =
+      savedImports.find((i) => i.reportType === "campaign")?.parsed
+        .campaignNames[0] ??
+      savedImports.find((i) => i.campaignName)?.campaignName ??
+      "";
+
+    let campaign =
       baseAnalysis.campaign && campaignOptions.includes(baseAnalysis.campaign)
         ? baseAnalysis.campaign
         : campaignOptions[0] ?? "";
+
+    if (
+      importCampaign &&
+      savedImports.length > 0 &&
+      !campaignsMatch(campaign, importCampaign)
+    ) {
+      campaign = importCampaign;
+    }
 
     const updatedAt =
       savedImports.length > 0
@@ -87,6 +106,8 @@ export function CampaignGoogleAnalysis({
           )
         : null;
 
+    void followUpTick;
+
     return buildCampaignAnalysis({
       demo: false,
       campaign,
@@ -96,8 +117,16 @@ export function CampaignGoogleAnalysis({
       imports: savedImports,
       contacts: baseAnalysis.contacts,
       updatedAt,
+      insightFollowUps: followUps,
     });
-  }, [baseAnalysis, companyId, savedImports, tracking]);
+  }, [
+    baseAnalysis,
+    companyId,
+    followUpTick,
+    followUps,
+    savedImports,
+    tracking,
+  ]);
 
   const alignPeriodHref =
     view.reportWindow && !view.periodAligned
@@ -111,86 +140,32 @@ export function CampaignGoogleAnalysis({
         })()
       : null;
 
-  const handleStageFile = useCallback((file: File, slot: "ad" | "keyword") => {
-    setFlash(null);
-    setStaged((prev) => ({ ...prev, [slot]: file }));
-  }, []);
-
-  const handleClear = useCallback(() => {
-    if (companyId && !baseAnalysis.demo) {
-      clearLocalCampaignImports(companyId);
-    }
-    setStaged({ ad: null, keyword: null });
-    setGenerated(false);
-    setFlash(null);
-    bumpImports();
-  }, [baseAnalysis.demo, bumpImports, companyId]);
-
-  const handleGenerate = useCallback(() => {
-    if (baseAnalysis.demo) {
-      setGenerated(true);
-      return;
-    }
-    if (!companyId) return;
-
-    const pendingSlots: Array<["ad" | "keyword", File]> = [];
-    if (staged.ad) pendingSlots.push(["ad", staged.ad]);
-    if (staged.keyword) pendingSlots.push(["keyword", staged.keyword]);
-
-    if (pendingSlots.length === 0 && savedImports.length === 0) {
-      setFlash("Selecione pelo menos um CSV do Google Ads para gerar o relatório.");
-      return;
-    }
-
-    startGenerate(async () => {
-      setFlash(null);
-      try {
-        let detectedCampaign: string | null = null;
-        const notes: string[] = [];
-
-        for (const [slot, file] of pendingSlots) {
-          const raw = await file.text();
-          if (!raw.trim()) {
-            setFlash(`O arquivo de ${SLOT_LABEL[slot]} está vazio.`);
-            return;
-          }
-          const parsed = parseGoogleAdsCsv(file.name, raw, slot);
-          if (parsed.reportType === "unknown") {
-            setFlash(
-              `Colunas não reconhecidas em ${file.name}. Exporte o relatório de ${SLOT_LABEL[slot]} do Google Ads.`,
-            );
-            return;
-          }
-          saveLocalCampaignImport({
-            companyId,
-            slot,
-            fileName: file.name,
-            parsed,
+  const handleImport = useCallback(
+    async (
+      files: Array<{
+        fileName: string;
+        parsed: import("@/lib/campaign-analysis/types").ParsedGoogleAdsImport;
+      }>,
+    ) => {
+      if (!companyId) return;
+      startBusy(async () => {
+        await upsertCampaignImports({
+          companyId,
+          items: files.map((file) => ({
+            fileName: file.fileName,
+            parsed: file.parsed,
             campaignHint: baseAnalysis.campaign,
-          });
-          if (!detectedCampaign && parsed.campaignNames[0]) {
-            detectedCampaign = parsed.campaignNames[0];
-          }
-          const period =
-            parsed.periodFrom && parsed.periodTo
-              ? formatRangeLabel(parsed.periodFrom, parsed.periodTo)
-              : null;
-          notes.push(
-            period ? `${SLOT_LABEL[slot]} (${period})` : SLOT_LABEL[slot],
-          );
-        }
+          })),
+        });
 
-        setStaged({ ad: null, keyword: null });
-        bumpImports();
-        setGenerated(true);
+        const detected =
+          files.find((f) => f.parsed.campaignNames[0])?.parsed.campaignNames[0] ??
+          null;
+        await reload();
 
-        if (notes.length > 0) {
-          setFlash(`Relatório atualizado · ${notes.join(" · ")}`);
-        }
-
-        if (detectedCampaign && detectedCampaign !== baseAnalysis.campaign) {
+        if (detected && detected !== baseAnalysis.campaign) {
           const url = new URL(window.location.href);
-          url.searchParams.set("campanha", detectedCampaign);
+          url.searchParams.set("campanha", detected);
           if (extraQuery) {
             for (const [k, v] of Object.entries(extraQuery)) {
               url.searchParams.set(k, v);
@@ -198,48 +173,56 @@ export function CampaignGoogleAnalysis({
           }
           router.replace(`${url.pathname}?${url.searchParams.toString()}`);
         }
-      } catch {
-        setFlash("Não foi possível ler o arquivo selecionado.");
-      }
-    });
-  }, [
-    baseAnalysis.campaign,
-    baseAnalysis.demo,
-    bumpImports,
-    companyId,
-    extraQuery,
-    router,
-    savedImports.length,
-    staged.ad,
-    staged.keyword,
-  ]);
+      });
+    },
+    [baseAnalysis.campaign, companyId, extraQuery, reload, router],
+  );
 
-  const hasAnyFile =
-    Boolean(staged.ad || staged.keyword) ||
-    savedImports.length > 0 ||
-    baseAnalysis.demo;
+  const handleClear = useCallback(() => {
+    if (!companyId) return;
+    startBusy(async () => {
+      await clearCampaignImports(companyId);
+      await reload();
+    });
+  }, [companyId, reload]);
+
+  const handleFollowUp = useCallback(
+    (
+      insightId: string,
+      state: import("@/lib/campaign-analysis/types").CampaignInsight["followUp"],
+    ) => {
+      if (!companyId) return;
+      void saveInsightFollowUp({
+        companyId,
+        insightId,
+        followUp: state,
+      }).then(() => {
+        setFollowUpTick((n) => n + 1);
+        void reload();
+      });
+    },
+    [companyId, reload],
+  );
+
+  const existing = savedImports.map((item) => ({
+    reportType: item.reportType,
+    periodFrom: item.periodFrom,
+    periodTo: item.periodTo,
+    campaignName: item.campaignName,
+  }));
 
   return (
-    <CampaignAnalysisPanel
-      view={view}
-      alignPeriodHref={alignPeriodHref}
-      embedded
-      extraQuery={extraQuery}
-      reportReady={generated}
-      localCsvImport={{
-        enabled: Boolean(companyId) && !baseAnalysis.demo,
-        stagedNames: {
-          ad: staged.ad?.name ?? null,
-          keyword: staged.keyword?.name ?? null,
-        },
-        hasPending: Boolean(staged.ad || staged.keyword),
-        canGenerate: hasAnyFile,
-        onFile: handleStageFile,
-        onGenerate: handleGenerate,
-        onClear: savedImports.length > 0 || Boolean(staged.ad || staged.keyword) ? handleClear : undefined,
-        busy: generating,
-        flash,
-      }}
-    />
+    <CampaignIntelligencePanel
+        view={view}
+        alignPeriodHref={alignPeriodHref}
+        companyId={companyId}
+        importProps={{
+          existing,
+          busy,
+          onImport: handleImport,
+          onClear: handleClear,
+          onFollowUp: handleFollowUp,
+        }}
+      />
   );
 }

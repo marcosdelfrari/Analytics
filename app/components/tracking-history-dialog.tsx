@@ -3,12 +3,15 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { VisitorJourneyCard } from "@/app/components/visitor-journey-card";
+import { buildVisitorJourneys } from "@/lib/visitor-journey";
 
 function subscribeNoop() {
   return () => {};
@@ -46,7 +49,15 @@ type HistoryPayload = {
   total: number;
   limit: number;
   hits: HistoryHit[];
+  journeyHits?: HistoryHit[];
 };
+
+const HISTORY_VIEWS = [
+  { id: "journeys", label: "Jornadas" },
+  { id: "records", label: "Registros" },
+] as const;
+
+type HistoryView = (typeof HISTORY_VIEWS)[number]["id"];
 
 function formatWhen(iso: string) {
   return new Intl.DateTimeFormat("pt-BR", {
@@ -106,6 +117,7 @@ export function TrackingHistoryDialog({
   const [data, setData] = useState<HistoryPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<HistoryView>("journeys");
   const requestKey =
     target.type === "page"
       ? `page:${target.path}:${range.from}:${range.to}`
@@ -188,6 +200,18 @@ export function TrackingHistoryDialog({
       ? trackingMediaOriginLabel(target.origin)
       : null;
 
+  const journeys = useMemo(() => {
+    if (!data) return [];
+    const source =
+      data.journeyHits && data.journeyHits.length > 0
+        ? data.journeyHits
+        : data.hits;
+    return buildVisitorJourneys(
+      source,
+      target.type === "event" ? { anchorEventName: target.name } : undefined,
+    );
+  }, [data, target]);
+
   const dialog = (
     <div
       className="fixed inset-0 z-[80] flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center"
@@ -198,42 +222,73 @@ export function TrackingHistoryDialog({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[min(90dvh,640px)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#121212] shadow-2xl">
-        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
-          <div className="min-w-0">
-            <p className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
-              {isPage ? "Histórico da página" : "Histórico do evento"}
-            </p>
-            <h2
-              id={titleId}
-              className="mt-1 truncate font-mono text-[15px] font-semibold tracking-tight text-foreground"
+      <div className="flex max-h-[min(90dvh,640px)] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-white/12 bg-[#121212] shadow-xl">
+        <div className="border-b border-border px-4 py-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="font-mono text-[9px] uppercase tracking-wider text-muted">
+                {isPage ? "Histórico da página" : "Histórico do evento"}
+              </p>
+              <h2
+                id={titleId}
+                className="mt-0.5 truncate font-mono text-[12.5px] font-medium tracking-tight text-foreground"
+              >
+                {value}
+              </h2>
+              <p className="mt-0.5 text-[10.5px] leading-snug text-muted-foreground">
+                {periodLabel}
+                {mediaOriginLabel ? ` · ${mediaOriginLabel}` : null}
+                {data
+                  ? ` · ${formatNumber(data.total)} ${
+                      isPage
+                        ? data.total === 1
+                          ? "registro"
+                          : "registros"
+                        : data.total === 1
+                          ? "ocorrência"
+                          : "ocorrências"
+                    }`
+                  : null}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-[11px] text-muted-foreground transition hover:border-white/25 hover:text-foreground"
+              aria-label="Fechar histórico"
             >
-              {value}
-            </h2>
-            <p className="mt-1 text-[12px] text-muted-foreground">
-              {periodLabel}
-              {mediaOriginLabel ? ` · ${mediaOriginLabel}` : null}
-              {data
-                ? ` · ${formatNumber(data.total)} ${
-                    isPage
-                      ? data.total === 1
-                        ? "registro"
-                        : "registros"
-                      : data.total === 1
-                        ? "ocorrência"
-                        : "ocorrências"
-                  }`
-                : null}
-            </p>
+              ✕
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background/60 text-muted-foreground transition hover:border-white/25 hover:text-foreground"
-            aria-label="Fechar histórico"
+
+          <div
+            className="mt-2 inline-flex gap-0.5 rounded-md border border-border bg-background/60 p-px"
+            role="tablist"
+            aria-label="Modo de visualização do histórico"
           >
-            ✕
-          </button>
+            {HISTORY_VIEWS.map((option) => {
+              const selected = view === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setView(option.id)}
+                  className={`rounded px-2 py-0.5 text-[10px] font-medium transition ${
+                    selected
+                      ? "bg-surface-elevated text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {option.label}
+                  {option.id === "journeys" && data
+                    ? ` (${formatNumber(journeys.length)})`
+                    : null}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -249,6 +304,26 @@ export function TrackingHistoryDialog({
                 ? "Nenhum acesso nesta página no período."
                 : "Nenhuma ocorrência deste evento no período."}
             </p>
+          ) : view === "journeys" ? (
+            <div className="space-y-2 p-3">
+              {!isPage ? (
+                <p className="px-1 pb-1 text-[10px] leading-snug text-muted-foreground">
+                  Cada card é uma sessão que registrou o evento{" "}
+                  <span className="font-mono text-foreground">{value}</span>.
+                  Passos anteriores (ex.: página) são o caminho até o disparo — não
+                  significam outro evento.
+                </p>
+              ) : null}
+              {journeys.length === 0 ? (
+                <p className="px-1 text-[11px] text-muted-foreground">
+                  Nenhuma jornada com este evento no período.
+                </p>
+              ) : (
+                journeys.map((journey) => (
+                  <VisitorJourneyCard key={journey.id} journey={journey} />
+                ))
+              )}
+            </div>
           ) : (
             <ul>
               {data.hits.map((hit) => {
@@ -260,42 +335,51 @@ export function TrackingHistoryDialog({
                 return (
                   <li
                     key={hit.id}
-                    className="border-b border-border-subtle px-5 py-3.5 last:border-b-0"
+                    className="border-b border-border-subtle px-4 py-2 last:border-b-0"
                   >
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <p className="text-[13px] font-medium">{title}</p>
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <p className="text-[11px] font-medium">{title}</p>
                         {isConversion ? (
-                          <span className="rounded-full border border-positive/40 bg-positive/10 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-wider text-positive">
+                          <span className="rounded-full border border-positive/40 bg-positive/10 px-1.5 py-px font-mono text-[8.5px] uppercase tracking-wider text-positive">
                             Conversão do site
                           </span>
                         ) : null}
                       </div>
-                      <p className="shrink-0 font-mono text-[11px] text-muted">
+                      <p className="shrink-0 font-mono text-[9.5px] text-muted">
                         {formatWhen(hit.at)}
                       </p>
                     </div>
                     {isPage ? (
-                      <p className="mt-1 text-[12px] text-muted-foreground">
+                      <p className="mt-0.5 text-[10px] text-muted-foreground">
                         {referrerLabel(hit.referrer)}
                       </p>
                     ) : (
-                      <p className="mt-1 truncate font-mono text-[12px] text-muted-foreground">
+                      <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
                         {hit.path}
                       </p>
                     )}
                     {hit.properties.length > 0 ? (
-                      <p className="mt-1.5 break-all text-[12px] text-foreground">
+                      <p className="mt-1 break-all text-[10px] text-foreground">
                         {joinPairs(hit.properties)}
                       </p>
                     ) : null}
+                    {!isPageview &&
+                    hit.properties.some(([key]) => key === "botao") ? (
+                      <p className="mt-0.5 text-[10px] text-muted-foreground">
+                        Botão:{" "}
+                        {
+                          hit.properties.find(([key]) => key === "botao")?.[1]
+                        }
+                      </p>
+                    ) : null}
                     {hit.params.length > 0 ? (
-                      <p className="mt-1 break-all text-[12px] text-muted-foreground">
+                      <p className="mt-0.5 break-all text-[10px] text-muted-foreground">
                         {joinPairs(hit.params)}
                       </p>
                     ) : null}
                     {visitor ? (
-                      <p className="mt-1.5 font-mono text-[10px] text-muted">
+                      <p className="mt-1 font-mono text-[9px] text-muted">
                         visitante {visitor}
                       </p>
                     ) : null}
@@ -307,7 +391,7 @@ export function TrackingHistoryDialog({
         </div>
 
         {data && data.total > data.hits.length ? (
-          <p className="border-t border-border px-5 py-2.5 text-[11px] text-muted">
+          <p className="border-t border-border px-4 py-2 text-[9.5px] text-muted">
             Mostrando os {formatNumber(data.hits.length)} mais recentes de{" "}
             {formatNumber(data.total)}.
           </p>

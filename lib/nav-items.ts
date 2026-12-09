@@ -13,6 +13,7 @@ export type NavIconName =
   | "form-install"
   | "leads"
   | "script"
+  | "log"
   | "params"
   | "shortener"
   | "guide";
@@ -79,6 +80,7 @@ const trackingSection = (): NavSection => ({
   label: "Rastreamento",
   items: [
     { href: "/rastreamento", label: "Script e Pixel", icon: "script" },
+    { href: "/rastreamento/log", label: "Log do tracker", icon: "log" },
     { href: "/parametros", label: "Parâmetros UTM", icon: "params" },
     { href: "/encurtador", label: "Encurtador", icon: "shortener" },
   ],
@@ -108,7 +110,7 @@ const analyticsSection = (): NavSection => ({
   items: [
     { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
     { href: "/relatorios", label: "Tráfego", icon: "reports" },
-    { href: "/campanhas", label: "Relatórios", icon: "campaigns" },
+    { href: "/campanhas", label: "Inteligência", icon: "campaigns" },
   ],
 });
 
@@ -241,7 +243,7 @@ export function mobileMenuItems(
     items.push(
       mobileDashboardItem(),
       mobileReportsItem(),
-      mobileMenuItem("/campanhas", "Relatórios", "campaigns"),
+      mobileMenuItem("/campanhas", "Inteligência", "campaigns"),
     );
     items.push(
       mobileMenuItem("/admin/usuarios", "Usuários", "users"),
@@ -249,7 +251,7 @@ export function mobileMenuItems(
       mobileMenuItem("/admin/planos", "Planos", "plans"),
     );
   } else {
-    items.push(mobileMenuItem("/campanhas", "Relatórios", "campaigns"));
+    items.push(mobileMenuItem("/campanhas", "Inteligência", "campaigns"));
     if (context.platformAdmin) {
       items.push(
         mobileMenuItem("/admin/usuarios", "Usuários", "users"),
@@ -265,6 +267,7 @@ export function mobileMenuItems(
       mobileMenuItem("/organizacao/leads", "Leads", "leads", true),
       mobileMenuItem("/organizacao/formularios", "Formulários", "form-create", true),
       mobileMenuItem("/rastreamento", "Script e pixel", "script"),
+      mobileMenuItem("/rastreamento/log", "Log do tracker", "log"),
       mobileMenuItem("/parametros", "Parâmetros UTM", "params"),
       mobileMenuItem("/encurtador", "Encurtador", "shortener"),
     );

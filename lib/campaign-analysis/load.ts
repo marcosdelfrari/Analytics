@@ -10,8 +10,8 @@ import {
 } from "@/lib/report-period";
 import { loadSiteTrackingAnalytics } from "@/lib/tracking-analytics";
 import {
-  listCampaignContactHits,
   listGoogleCampaignsFromHits,
+  listGoogleSiteActionHits,
 } from "@/lib/tracking-breakdown-sql";
 import { trackingSiteForCompany } from "@/lib/tracking";
 
@@ -44,12 +44,9 @@ export async function loadCampaignAnalysis(input: {
       ? input.campaign
       : campaignOptions[0] ?? "";
 
-  const contacts =
-    site && campaign
-      ? mapContactHits(
-          await listCampaignContactHits(site.id, window, campaign),
-        )
-      : [];
+  const allSiteActions = site
+    ? mapContactHits(await listGoogleSiteActionHits(site.id, window))
+    : [];
 
   const updatedAt = null;
 
@@ -74,7 +71,7 @@ export async function loadCampaignAnalysis(input: {
     trackingWindow: tracking?.range ?? window,
     tracking,
     imports: [],
-    contacts,
+    contacts: allSiteActions,
     updatedAt,
   });
 }

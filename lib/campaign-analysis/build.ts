@@ -1,3 +1,4 @@
+import { campaignsMatch } from "@/lib/campaign-analysis/campaign-match";
 import {
   keywordsFromImport,
   normalizeKeyword,
@@ -23,6 +24,8 @@ import {
 } from "@/lib/format";
 import { formatRangeLabel, type TrackingWindow } from "@/lib/report-period";
 import type { SiteTrackingAnalytics } from "@/lib/tracking-analytics-shared";
+import { buildIntelligenceLayer } from "@/lib/campaign-analysis/intelligence";
+import type { InsightFollowUpState } from "@/lib/campaign-analysis/import-storage";
 
 type StoredImport = {
   id: string;
@@ -33,6 +36,7 @@ type StoredImport = {
   campaignName: string;
   parsed: ParsedGoogleAdsImport;
   createdAt: Date;
+  expiresAt?: string;
 };
 
 function situationLabel(situation: KeywordSituation) {
@@ -76,13 +80,9 @@ function filterCampaignRows(
   rows: ParsedGoogleAdsImport["rows"],
   campaign: string,
 ) {
-  const needle = normalizeKeyword(campaign);
-  if (!needle) return rows;
+  if (!campaign.trim()) return rows;
   return rows.filter((row) =>
-    row.campaign
-      ? normalizeKeyword(row.campaign) === needle ||
-        normalizeKeyword(row.campaign).includes(needle)
-      : true,
+    row.campaign ? campaignsMatch(campaign, row.campaign) : true,
   );
 }
 
@@ -148,9 +148,8 @@ function siteActionsByTerm(
 ) {
   const map = new Map<string, number>();
   if (!tracking?.ready) return map;
-  const needle = normalizeKeyword(campaign);
   for (const row of tracking.byPlatform.google.attribution) {
-    if (normalizeKeyword(row.campaign) !== needle) continue;
+    if (!campaignsMatch(campaign, row.campaign)) continue;
     const term = normalizeKeyword(row.term ?? "");
     if (!term) continue;
     map.set(term, (map.get(term) ?? 0) + (row.conversions ?? 0));
@@ -163,9 +162,8 @@ function trackedVisits(
   campaign: string,
 ) {
   if (!tracking?.ready) return null;
-  const needle = normalizeKeyword(campaign);
   return tracking.byPlatform.google.attribution
-    .filter((row) => normalizeKeyword(row.campaign) === needle)
+    .filter((row) => campaignsMatch(campaign, row.campaign))
     .reduce((sum, row) => sum + row.pageviews, 0);
 }
 
@@ -176,9 +174,8 @@ function contactActionCount(
 ) {
   if (contactActions.length > 0) return contactActions.length;
   if (!tracking?.ready) return null;
-  const needle = normalizeKeyword(campaign);
   return tracking.byPlatform.google.attribution
-    .filter((row) => normalizeKeyword(row.campaign) === needle)
+    .filter((row) => campaignsMatch(campaign, row.campaign))
     .reduce((sum, row) => sum + (row.conversions ?? 0), 0);
 }
 
@@ -227,11 +224,22 @@ function buildKeywords(
       else if (siteActions > 0 && row.clicks > 0) situation = "text";
       else if (siteActions > 0) situation = "text";
 
+      const ctr =
+        row.impressions > 0 ? (row.clicks / row.impressions) * 100 : null;
+      const cpc = row.clicks > 0 ? row.spend / row.clicks : null;
+      const costPerAdsConversion =
+        row.conversions > 0 ? row.spend / row.conversions : null;
+
       keywordRows.push({
         keyword: row.keyword ?? "—",
         matchType: row.matchType ?? "—",
         spend: row.spend,
+        impressions: row.impressions,
         adClicks: row.clicks,
+        ctr,
+        cpc,
+        adsConversions: row.conversions,
+        costPerAdsConversion,
         siteActions: siteActions > 0 ? siteActions : row.clicks > 0 ? 0 : null,
         costPerAction:
           situation === "review" || siteActions === 0
@@ -252,7 +260,12 @@ function buildKeywords(
       keyword: term,
       matchType: "—",
       spend: 0,
+      impressions: 0,
       adClicks: 0,
+      ctr: null,
+      cpc: null,
+      adsConversions: 0,
+      costPerAdsConversion: null,
       siteActions: count,
       costPerAction: null,
       situation: "review",
@@ -261,7 +274,13 @@ function buildKeywords(
   }
 
   return keywordRows
-    .filter((row) => (row.siteActions ?? 0) > 0 || row.situation === "review")
+    .filter(
+      (row) =>
+        row.spend > 0 ||
+        row.adClicks > 0 ||
+        (row.siteActions ?? 0) > 0 ||
+        row.situation === "review",
+    )
     .sort(
       (a, b) =>
         (b.siteActions ?? 0) - (a.siteActions ?? 0) || b.spend - a.spend,
@@ -538,6 +557,11 @@ function buildSourceComparison(input: {
   };
 }
 
+function contactsForCampaign(contacts: ContactActionRow[], campaign: string) {
+  if (!campaign.trim()) return contacts;
+  return contacts.filter((row) => campaignsMatch(campaign, row.campaign));
+}
+
 export function buildCampaignAnalysis(input: {
   demo: boolean;
   campaign: string;
@@ -547,7 +571,9 @@ export function buildCampaignAnalysis(input: {
   imports: StoredImport[];
   contacts: ContactActionRow[];
   updatedAt: Date | null;
+  insightFollowUps?: InsightFollowUpState;
 }): CampaignAnalysisView {
+  const contacts = contactsForCampaign(input.contacts, input.campaign);
   const reportRange = reportWindow(input.imports);
   const periodAligned = windowsAligned(input.trackingWindow, reportRange);
   const spend = campaignSpendTotal(input.imports, input.campaign);
@@ -556,11 +582,11 @@ export function buildCampaignAnalysis(input: {
   const contactCount = contactActionCount(
     input.tracking,
     input.campaign,
-    input.contacts,
+    contacts,
   );
-  const whatsapp = countByKind(input.contacts, "whatsapp");
-  const form = countByKind(input.contacts, "form");
-  const actionDates = actionDateLabel(input.contacts);
+  const whatsapp = countByKind(contacts, "whatsapp");
+  const form = countByKind(contacts, "form");
+  const actionDates = actionDateLabel(contacts);
 
   const costPerAction =
     periodAligned && spend !== null && contactCount !== null && contactCount > 0
@@ -589,7 +615,7 @@ export function buildCampaignAnalysis(input: {
     },
     {
       id: "contact_actions",
-      label: "Ações de contato",
+      label: "Ações no site (WA / form)",
       value: contactCount !== null ? formatNumber(contactCount) : "—",
       hint:
         contactCount !== null
@@ -599,7 +625,7 @@ export function buildCampaignAnalysis(input: {
     },
     {
       id: "cost_per_action",
-      label: "Custo por ação",
+      label: "Custo por ação no site",
       value: costPerAction !== null ? formatCurrencyDetailed(costPerAction) : "—",
       hint: periodAligned
         ? costPerAction !== null
@@ -632,6 +658,27 @@ export function buildCampaignAnalysis(input: {
         ? "partial"
         : "ok";
 
+  const intelligence =
+    input.imports.length > 0
+      ? buildIntelligenceLayer({
+          imports: input.imports.map((item) => ({
+            parsed: item.parsed,
+            periodFrom: item.periodFrom,
+            periodTo: item.periodTo,
+            importedAt: item.createdAt,
+            expiresAt: item.expiresAt,
+          })),
+          campaign: input.campaign,
+          trackingWindow: input.trackingWindow,
+          tracking: input.tracking,
+          contacts,
+          keywords,
+          contactCount,
+          followUps: input.insightFollowUps ?? {},
+          periodAligned,
+        })
+      : undefined;
+
   return {
     demo: input.demo,
     campaign: input.campaign,
@@ -661,14 +708,14 @@ export function buildCampaignAnalysis(input: {
     mediaDetails: media,
     reading: buildReading({
       contactCount,
-      contacts: input.contacts,
+      contacts,
       adsConversions: media.adsConversions,
       keywords,
       importsCount: input.imports.length,
     }),
-    measured: buildMeasured({ media, contacts: input.contacts }),
+    measured: buildMeasured({ media, contacts }),
     keywords,
-    contacts: input.contacts,
+    contacts,
     validations: buildValidations({
       spendCoverage: coverage,
       periodAligned,
@@ -690,5 +737,6 @@ export function buildCampaignAnalysis(input: {
     imports: importSummaries,
     spendCoverage: coverage,
     updatedAt: input.updatedAt?.toISOString() ?? null,
+    intelligence,
   };
 }

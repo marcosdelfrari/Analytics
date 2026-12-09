@@ -10,8 +10,10 @@ type ColumnMap = Partial<Record<
   | "matchType"
   | "status"
   | "adTitle"
+  | "adGroup"
   | "finalUrl"
   | "searchTerm"
+  | "location"
   | "spend"
   | "clicks"
   | "impressions"
@@ -37,6 +39,7 @@ const KEYWORD_HEADERS = [
 const MATCH_HEADERS = [
   "tipo de correspondência",
   "tipo de correspondencia",
+  "tipo de corresp.",
   "correspondência",
   "match type",
 ];
@@ -44,10 +47,20 @@ const MATCH_HEADERS = [
 const AD_TITLE_HEADERS = [
   "título do anúncio",
   "titulo do anuncio",
+  "título 1",
+  "titulo 1",
   "anúncio",
   "ad",
   "headline",
 ];
+
+const AD_GROUP_HEADERS = [
+  "grupo de anúncios",
+  "grupo de anuncios",
+  "ad group",
+];
+
+const LOCATION_HEADERS = ["local", "location", "cidade", "city"];
 
 const SEARCH_TERM_HEADERS = [
   "termo de pesquisa",
@@ -57,7 +70,7 @@ const SEARCH_TERM_HEADERS = [
 
 const SPEND_HEADERS = ["custo", "cost", "gasto", "spend"];
 const CLICK_HEADERS = ["cliques", "clicks"];
-const IMPRESSION_HEADERS = ["impressões", "impressoes", "impressions"];
+const IMPRESSION_HEADERS = ["impressões", "impressoes", "impressions", "impr."];
 const CONVERSION_HEADERS = [
   "conversões",
   "conversoes",
@@ -251,8 +264,15 @@ function parseDateRangeFromPreamble(
 function indexFor(headers: string[], candidates: string[]) {
   const normalized = headers.map(normalizeHeader);
   for (const candidate of candidates) {
+    const exact = normalized.findIndex((header) => header === candidate);
+    if (exact >= 0) return exact;
+  }
+  for (const candidate of candidates) {
     const index = normalized.findIndex(
-      (header) => header === candidate || header.includes(candidate),
+      (header) =>
+        header.includes(candidate) &&
+        !header.includes("/") &&
+        !header.includes(" por "),
     );
     if (index >= 0) return index;
   }
@@ -264,10 +284,19 @@ function buildColumnMap(headers: string[]): ColumnMap {
     campaign: indexFor(headers, CAMPAIGN_HEADERS),
     keyword: indexFor(headers, KEYWORD_HEADERS),
     matchType: indexFor(headers, MATCH_HEADERS),
-    status: indexFor(headers, ["status da palavra-chave", "status", "estado"]),
+    status: indexFor(headers, [
+      "status da palavra-chave",
+      "status do anúncio",
+      "status do anuncio",
+      "status da campanha",
+      "status",
+      "estado",
+    ]),
     adTitle: indexFor(headers, AD_TITLE_HEADERS),
+    adGroup: indexFor(headers, AD_GROUP_HEADERS),
     finalUrl: indexFor(headers, ["url final", "final url", "página de destino"]),
     searchTerm: indexFor(headers, SEARCH_TERM_HEADERS),
+    location: indexFor(headers, LOCATION_HEADERS),
     spend: indexFor(headers, SPEND_HEADERS),
     clicks: indexFor(headers, CLICK_HEADERS),
     impressions: indexFor(headers, IMPRESSION_HEADERS),
@@ -277,16 +306,19 @@ function buildColumnMap(headers: string[]): ColumnMap {
 }
 
 function detectReportType(map: ColumnMap): GoogleAdsReportType {
-  if (map.searchTerm !== undefined && (map.searchTerm ?? -1) >= 0) {
+  if ((map.searchTerm ?? -1) >= 0) {
     return "search_term";
   }
-  if (map.keyword !== undefined && (map.keyword ?? -1) >= 0) {
+  if ((map.keyword ?? -1) >= 0) {
     return "keyword";
   }
-  if (map.adTitle !== undefined && (map.adTitle ?? -1) >= 0) {
+  if ((map.location ?? -1) >= 0 && (map.campaign ?? -1) < 0) {
+    return "location";
+  }
+  if ((map.adTitle ?? -1) >= 0 || ((map.adGroup ?? -1) >= 0 && (map.campaign ?? -1) < 0)) {
     return "ad";
   }
-  if (map.campaign !== undefined && (map.campaign ?? -1) >= 0) {
+  if ((map.campaign ?? -1) >= 0) {
     return "campaign";
   }
   return "unknown";
@@ -370,8 +402,18 @@ export function parseGoogleAdsCsv(
     const campaign = cellAt(row, map.campaign);
     const keyword = cellAt(row, map.keyword);
     const searchTerm = cellAt(row, map.searchTerm);
+    const location = cellAt(row, map.location);
+    const adGroup = cellAt(row, map.adGroup);
 
-    if (!campaign && !keyword && !searchTerm && spend === 0 && clicks === 0) {
+    if (
+      !campaign &&
+      !keyword &&
+      !searchTerm &&
+      !location &&
+      !cellAt(row, map.adTitle) &&
+      spend === 0 &&
+      clicks === 0
+    ) {
       continue;
     }
 
@@ -387,8 +429,10 @@ export function parseGoogleAdsCsv(
       matchType: cellAt(row, map.matchType) || undefined,
       status: cellAt(row, map.status) || undefined,
       adTitle: cellAt(row, map.adTitle) || undefined,
+      adGroup: adGroup || undefined,
       finalUrl: cellAt(row, map.finalUrl) || undefined,
       searchTerm: searchTerm || undefined,
+      location: location || undefined,
       spend,
       clicks,
       impressions,

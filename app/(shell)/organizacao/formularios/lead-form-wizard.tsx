@@ -12,6 +12,8 @@ import {
   type LeadFormFieldDef,
   type LeadFormKind,
 } from "@/lib/lead-form-types";
+import { FractalLeadNotificationCard } from "@/app/components/fractal-lead-notification-card";
+import { COMMERCIAL_LEAD_NOTIFICATION_EXAMPLE } from "@/lib/commercial-lead-notification";
 import {
   defaultAccentForKind,
   isAllowedBrandAssetUrl,
@@ -954,6 +956,19 @@ export function LeadFormWizard({
                 </label>
               </div>
             ) : null}
+
+            <div className="mt-6 space-y-2">
+              <p className="text-[12px] font-medium text-foreground">
+                Notificação para a equipe
+              </p>
+              <p className="text-[12px] leading-relaxed text-muted-foreground">
+                Quando alguém clica no WhatsApp ou envia o formulário, o alerta
+                prioriza origem da campanha e produto — não parâmetros técnicos.
+              </p>
+              <FractalLeadNotificationCard
+                notification={COMMERCIAL_LEAD_NOTIFICATION_EXAMPLE}
+              />
+            </div>
 
             <div className="mt-6 rounded-xl border border-border bg-surface/80 p-4">
               <p className="text-[11px] font-medium uppercase tracking-wider text-muted">

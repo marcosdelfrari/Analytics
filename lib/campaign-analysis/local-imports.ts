@@ -80,7 +80,7 @@ export function clearLocalCampaignImports(companyId: string) {
   window.localStorage.removeItem(storageKey(companyId));
 }
 
-/** Formato esperado por `buildCampaignAnalysis`. */
+/** @deprecated Use `readCampaignImports` + `importsForBuild` (IndexedDB). */
 export function localImportsForBuild(companyId: string) {
   return readLocalCampaignImports(companyId).map((item) => ({
     id: item.id,

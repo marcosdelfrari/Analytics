@@ -4,6 +4,7 @@ export type GoogleAdsReportType =
   | "campaign"
   | "keyword"
   | "ad"
+  | "location"
   | "search_term"
   | "unknown";
 
@@ -29,8 +30,10 @@ export type ParsedGoogleAdsRow = {
   matchType?: string;
   status?: string;
   adTitle?: string;
+  adGroup?: string;
   finalUrl?: string;
   searchTerm?: string;
+  location?: string;
   spend: number;
   clicks: number;
   impressions: number;
@@ -81,19 +84,149 @@ export type MeasuredMetric = {
 
 export type CampaignAnalysisTab =
   | "overview"
+  | "journey"
+  | "campaigns"
   | "keywords"
+  | "audience"
+  | "opportunities"
   | "contacts"
   | "data";
+
+export type InsightCategory =
+  | "opportunity"
+  | "attention"
+  | "investigation"
+  | "info";
+
+export type InsightFollowUp = "pending" | "testing" | "applied" | "dismissed";
+
+export type CampaignInsight = {
+  id: string;
+  title: string;
+  category: InsightCategory;
+  categoryLabel: string;
+  evidence: string;
+  explanation: string;
+  hypothesis: string;
+  suggestedAction: string;
+  potentialImpact: string | null;
+  confidence: "high" | "medium" | "low";
+  confidenceLabel: string;
+  priority: number;
+  dataSources: string[];
+  followUp: InsightFollowUp;
+};
+
+export type AttributionCoverage = {
+  contactsWithOrigin: number;
+  contactsWithoutOrigin: number;
+  contactsAttributedToCampaign: number;
+  contactsWeakAdOrKeyword: number;
+  attributionRule: string;
+};
+
+export type CampaignTableRow = {
+  id: string;
+  level: "campaign" | "ad_group" | "ad";
+  name: string;
+  status?: string;
+  spend: number;
+  impressions: number;
+  clicks: number;
+  ctr: number | null;
+  cpc: number | null;
+  adsConversions: number;
+  costPerAdsConversion: number | null;
+  trackedVisitors: number | null;
+  trackedContacts: number | null;
+  contactRate: number | null;
+  costPerContact: number | null;
+  children?: CampaignTableRow[];
+};
+
+export type LocationTableRow = {
+  location: string;
+  spend: number;
+  clicks: number;
+  impressions: number;
+  ctr: number | null;
+  adsConversions: number;
+  costPerAdsConversion: number | null;
+};
+
+export type JourneyFunnelStep = {
+  id: string;
+  label: string;
+  count: number;
+  rateFromPrevious: number | null;
+  dropOff: number | null;
+};
+
+export type IntelligenceOverviewMetrics = {
+  googleAds: {
+    spend: number | null;
+    impressions: number | null;
+    clicks: number | null;
+    ctr: number | null;
+    cpc: number | null;
+    adsConversions: number | null;
+    costPerAdsConversion: number | null;
+  };
+  fractal: {
+    uniqueVisitors: number | null;
+    sessions: number | null;
+    /** Cliques no botão WhatsApp registrados no site (não implica conversa iniciada). */
+    whatsappClicks: number | null;
+    formEvents: number | null;
+    whatsappClickRate: number | null;
+    costPerWhatsappClick: number | null;
+  };
+};
+
+export type CampaignIntelligenceMeta = {
+  importedAt: string | null;
+  expiresAt: string | null;
+  expiresInLabel: string | null;
+  expired: boolean;
+  intersectionPeriod: TrackingWindow | null;
+  periodAligned: boolean;
+  /** Filtro de campanha da URL não batia com o CSV; métricas usam o arquivo inteiro. */
+  importScopeRelaxed: boolean;
+  attribution: AttributionCoverage | null;
+  opportunitiesSummary: { total: number; highPriority: number };
+};
 
 export type KeywordAnalysisRow = {
   keyword: string;
   matchType: string;
   spend: number;
+  impressions: number;
   adClicks: number;
+  ctr: number | null;
+  cpc: number | null;
+  adsConversions: number;
+  costPerAdsConversion: number | null;
   siteActions: number | null;
   costPerAction: number | null;
   situation: KeywordSituation;
   situationLabel: string;
+};
+
+export type OverviewChartSeries = {
+  spendVsContacts: { spend: number | null; contacts: number | null } | null;
+  campaignEfficiency: Array<{
+    name: string;
+    spend: number;
+    costPerContact: number | null;
+    contacts: number | null;
+  }>;
+  spendDistribution: Array<{ name: string; spend: number; share: number }>;
+};
+
+export type JourneyAnalytics = {
+  topPaths: Array<{ path: string; pageviews: number; conversions: number }>;
+  topEvents: Array<{ name: string; count: number }>;
+  medianMinutesToContact: number | null;
 };
 
 export type ContactActionRow = {
@@ -108,6 +241,9 @@ export type ContactActionRow = {
   utmTermLabel: string;
   commercialOutcome: CommercialOutcome;
   attribution: Array<[string, string]>;
+  visitorId?: string | null;
+  deviceType?: string | null;
+  contextProperties?: Record<string, string>;
 };
 
 export type AnalysisSourceState = "ok" | "partial" | "missing" | "empty";
@@ -187,4 +323,26 @@ export type CampaignAnalysisView = {
     campaignClicks: number;
   } | null;
   updatedAt: string | null;
+  intelligence?: {
+    meta: CampaignIntelligenceMeta;
+    overview: IntelligenceOverviewMetrics;
+    charts: OverviewChartSeries;
+    journeyAnalytics: JourneyAnalytics;
+    campaignRows: CampaignTableRow[];
+    locationRows: LocationTableRow[];
+    funnel: JourneyFunnelStep[];
+    insights: CampaignInsight[];
+  };
+};
+
+export type ImportValidationRow = {
+  id: string;
+  fileName: string;
+  reportType: GoogleAdsReportType;
+  reportTypeLabel: string;
+  periodLabel: string;
+  accountHint: string;
+  rowCount: number;
+  status: "ok" | "warning" | "error";
+  messages: string[];
 };

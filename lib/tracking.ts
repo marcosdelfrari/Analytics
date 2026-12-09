@@ -65,6 +65,8 @@ export async function listRecentHits(siteId: string) {
   });
 }
 
+export const TRACKER_LOG_LIMIT = 200;
+
 export const HIT_HISTORY_LIMIT = 100;
 
 const hitHistorySelect = {
@@ -80,11 +82,38 @@ const hitHistorySelect = {
   properties: true,
 } as const;
 
+const trackerLogSelect = {
+  ...hitHistorySelect,
+  browser: true,
+  os: true,
+  deviceType: true,
+} as const;
+
 function createdAtFilter(window: TrackingWindow) {
   return {
     gte: dateKeyToUtc(window.from),
     lt: dateKeyToUtc(addDaysToKey(window.to, 1)),
   };
+}
+
+export async function listTrackerLogHits(
+  siteId: string,
+  window: TrackingWindow,
+) {
+  const where = {
+    siteId,
+    createdAt: createdAtFilter(window),
+  };
+  const [total, hits] = await Promise.all([
+    prisma.trackingHit.count({ where }),
+    prisma.trackingHit.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: TRACKER_LOG_LIMIT,
+      select: trackerLogSelect,
+    }),
+  ]);
+  return { total, hits, limit: TRACKER_LOG_LIMIT };
 }
 
 export async function listPageHitHistory(
@@ -107,6 +136,32 @@ export async function listPageHitHistory(
     }),
   ]);
   return { total, hits };
+}
+
+const JOURNEY_VISITORS_LIMIT = 40;
+const JOURNEY_HITS_LIMIT = 600;
+
+export async function listVisitorJourneyHits(
+  siteId: string,
+  visitorIds: string[],
+  window: TrackingWindow,
+) {
+  const unique = Array.from(
+    new Set(visitorIds.map((id) => id.trim()).filter(Boolean)),
+  ).slice(0, JOURNEY_VISITORS_LIMIT);
+
+  if (unique.length === 0) return [];
+
+  return prisma.trackingHit.findMany({
+    where: {
+      siteId,
+      visitorId: { in: unique },
+      createdAt: createdAtFilter(window),
+    },
+    orderBy: { createdAt: "asc" },
+    take: JOURNEY_HITS_LIMIT,
+    select: hitHistorySelect,
+  });
 }
 
 export async function listEventHitHistory(

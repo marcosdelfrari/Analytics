@@ -9,6 +9,8 @@ import type {
   KeywordAnalysisRow,
 } from "@/lib/campaign-analysis/types";
 import { formatCurrencyDetailed, formatNumber } from "@/lib/format";
+import { FractalLeadNotificationCard } from "@/app/components/fractal-lead-notification-card";
+import { buildCommercialLeadNotification } from "@/lib/commercial-lead-notification";
 import {
   dateKeyToUtc,
   daysInRange,
@@ -21,6 +23,7 @@ const REPORT_TYPE_LABEL: Record<string, string> = {
   campaign: "Campanha",
   keyword: "Palavras-chave",
   ad: "Anúncios",
+  location: "Locais",
   search_term: "Termos de pesquisa",
   unknown: "Não identificado",
 };
@@ -772,26 +775,29 @@ function ContactsTab({
                 </button>
               </div>
               {open ? (
-                <div className="mt-2.5 ml-0 border-l border-border pl-3 text-[11px] text-muted-foreground sm:ml-[6.75rem]">
-                  <p>
+                <div className="mt-3 sm:ml-[6.75rem]">
+                  <FractalLeadNotificationCard
+                    eyebrow="Fractal · Origem do lead"
+                    notification={buildCommercialLeadNotification({
+                      kind: contact.kind,
+                      params: Object.fromEntries(contact.attribution),
+                      properties: {
+                        ...(contact.contextProperties ?? {}),
+                        ...(contact.product
+                          ? { produto: contact.product }
+                          : {}),
+                        ...(contact.actionPlace
+                          ? { local: contact.actionPlace }
+                          : {}),
+                      },
+                      visitorId: contact.visitorId,
+                      deviceType: contact.deviceType,
+                    })}
+                  />
+                  <p className="mt-2 text-[11px] text-muted-foreground">
                     Página:{" "}
-                    <span className="font-mono text-foreground">
-                      {contact.path}
-                    </span>
+                    <span className="font-mono text-foreground">{contact.path}</span>
                   </p>
-                  <p className="mt-1">
-                    Termo na UTM:{" "}
-                    <span className="text-foreground">
-                      {contact.utmTermLabel}
-                    </span>
-                  </p>
-                  <ul className="mt-1.5 space-y-0.5 font-mono text-[10.5px]">
-                    {contact.attribution.map(([key, value]) => (
-                      <li key={key}>
-                        {key}={value}
-                      </li>
-                    ))}
-                  </ul>
                 </div>
               ) : null}
             </li>
