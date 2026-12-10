@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildVisitorJourneys } from "@/lib/visitor-journey";
+import {
+  buildVisitorJourneys,
+  type JourneyHitInput,
+} from "@/lib/visitor-journey";
 
 test("histórico de evento: só sessões com o evento âncora", () => {
-  const hits = [
+  const hits: JourneyHitInput[] = [
     {
       id: "pv1",
       at: "2026-12-01T10:00:00.000Z",
