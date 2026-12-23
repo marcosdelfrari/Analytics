@@ -22,7 +22,10 @@ function useIsClient() {
 }
 import { formatNumber } from "@/lib/format";
 import { formatRangeLabel, type TrackingWindow } from "@/lib/report-period";
-import { isSiteConversionEvent } from "@/lib/tracking-events";
+import {
+  countDistinctVisitorsForEventHits,
+  isSiteConversionEvent,
+} from "@/lib/tracking-events";
 import {
   trackingMediaOriginLabel,
   type TrackingMediaOrigin,
@@ -212,6 +215,44 @@ export function TrackingHistoryDialog({
     );
   }, [data, target]);
 
+  const isConversionEvent =
+    target.type === "event" && isSiteConversionEvent(target.name);
+
+  const conversionVisitors = useMemo(() => {
+    if (!data || !isConversionEvent) return null;
+    return countDistinctVisitorsForEventHits(data.hits);
+  }, [data, isConversionEvent]);
+
+  const occurrenceSummary = useMemo(() => {
+    if (!data) return null;
+    if (isPage) {
+      return `${formatNumber(data.total)} ${
+        data.total === 1 ? "registro" : "registros"
+      }`;
+    }
+    const occurrences = `${formatNumber(data.total)} ${
+      data.total === 1 ? "ocorrência" : "ocorrências"
+    }`;
+    if (
+      conversionVisitors !== null &&
+      conversionVisitors < data.total
+    ) {
+      return `${occurrences} · ${formatNumber(conversionVisitors)} ${
+        conversionVisitors === 1
+          ? "visitante convertido"
+          : "visitantes convertidos"
+      }`;
+    }
+    if (conversionVisitors !== null) {
+      return `${formatNumber(conversionVisitors)} ${
+        conversionVisitors === 1
+          ? "visitante convertido"
+          : "visitantes convertidos"
+      }`;
+    }
+    return occurrences;
+  }, [data, conversionVisitors, isPage]);
+
   const dialog = (
     <div
       className="fixed inset-0 z-[80] flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center"
@@ -238,17 +279,7 @@ export function TrackingHistoryDialog({
               <p className="mt-0.5 text-[10.5px] leading-snug text-muted-foreground">
                 {periodLabel}
                 {mediaOriginLabel ? ` · ${mediaOriginLabel}` : null}
-                {data
-                  ? ` · ${formatNumber(data.total)} ${
-                      isPage
-                        ? data.total === 1
-                          ? "registro"
-                          : "registros"
-                        : data.total === 1
-                          ? "ocorrência"
-                          : "ocorrências"
-                    }`
-                  : null}
+                {occurrenceSummary ? ` · ${occurrenceSummary}` : null}
               </p>
             </div>
             <button
@@ -308,10 +339,19 @@ export function TrackingHistoryDialog({
             <div className="space-y-2 p-3">
               {!isPage ? (
                 <p className="px-1 pb-1 text-[10px] leading-snug text-muted-foreground">
-                  Cada card é uma sessão que registrou o evento{" "}
-                  <span className="font-mono text-foreground">{value}</span>.
-                  Passos anteriores (ex.: página) são o caminho até o disparo — não
-                  significam outro evento.
+                  {isConversionEvent ? (
+                    <>
+                      Conversão do site conta uma vez por visitante no período; a
+                      aba Registros lista cada clique coletado.
+                    </>
+                  ) : (
+                    <>
+                      Cada card é uma sessão que registrou o evento{" "}
+                      <span className="font-mono text-foreground">{value}</span>.
+                      Passos anteriores (ex.: página) são o caminho até o disparo —
+                      não significam outro evento.
+                    </>
+                  )}
                 </p>
               ) : null}
               {journeys.length === 0 ? (

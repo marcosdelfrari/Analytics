@@ -16,8 +16,8 @@ import {
   listAttributionForPlatform,
   listClientBreakdown,
   listDailyMetrics,
-  listEventBreakdownForPlatform,
-  listEventBreakdownFromHits,
+  countSiteConversionVisitors,
+  listEventBreakdownWithConversionVisitors,
   listEventDailySeries,
   listEventPlatformBreakdown,
   listPathBreakdown,
@@ -180,7 +180,8 @@ function buildEventTrend(
 function buildTrafficOverview(
   window: TrackingWindow,
   rows: Awaited<ReturnType<typeof listDailyMetrics>>,
-  eventsByName: Awaited<ReturnType<typeof listEventBreakdownFromHits>>,
+  eventsByName: Awaited<ReturnType<typeof listEventBreakdownWithConversionVisitors>>,
+  conversionVisitors?: number,
 ) {
   const eventShare = toEventShareRows(eventsByName);
   const axisDays = axisDaysFor(window);
@@ -206,7 +207,8 @@ function buildTrafficOverview(
     totalsBase.events > 0
       ? totalsBase.events
       : eventShare.reduce((sum, row) => sum + row.count, 0);
-  const conversions = totalConversionsFromEvents(eventsByName);
+  const conversions =
+    conversionVisitors ?? totalConversionsFromEvents(eventsByName);
   const conversionRate =
     totalsBase.pageviews > 0
       ? (conversions / totalsBase.pageviews) * 100
@@ -282,11 +284,17 @@ async function loadSiteTrackingAnalyticsOverviewImpl(
   if (!site) return empty;
 
   const window = trackingWindowFor(resolvePeriod(period), asOf);
-  const [rows, eventsByName] = await Promise.all([
+  const [rows, eventsByName, conversionVisitors] = await Promise.all([
     listDailyMetrics(site.id, window),
-    listEventBreakdownFromHits(site.id, window),
+    listEventBreakdownWithConversionVisitors(site.id, window),
+    countSiteConversionVisitors(site.id, window),
   ]);
-  const overview = buildTrafficOverview(window, rows, eventsByName);
+  const overview = buildTrafficOverview(
+    window,
+    rows,
+    eventsByName,
+    conversionVisitors,
+  );
 
   return {
     ready: true,
@@ -345,18 +353,19 @@ async function loadSiteTrackingAnalyticsFullImpl(
     byBrowser,
     topUtmCampaigns,
     topUtmTerms,
+    conversionVisitors,
   ] = await Promise.all([
     listDailyMetrics(site.id, window),
-    listEventBreakdownFromHits(site.id, window),
+    listEventBreakdownWithConversionVisitors(site.id, window),
     listAttributionBreakdownFromHits(site.id, window),
     listAttributionForPlatform(site.id, "google", window),
     listAttributionForPlatform(site.id, "meta", window),
     listAttributionForPlatform(site.id, "other", window),
     listAttributionForPlatform(site.id, "none", window),
-    listEventBreakdownForPlatform(site.id, "google", window),
-    listEventBreakdownForPlatform(site.id, "meta", window),
-    listEventBreakdownForPlatform(site.id, "other", window),
-    listEventBreakdownForPlatform(site.id, "none", window),
+    listEventBreakdownWithConversionVisitors(site.id, window, "google"),
+    listEventBreakdownWithConversionVisitors(site.id, window, "meta"),
+    listEventBreakdownWithConversionVisitors(site.id, window, "other"),
+    listEventBreakdownWithConversionVisitors(site.id, window, "none"),
     listEventDailySeries(site.id, window),
     listEventPlatformBreakdown(site.id, window),
     listPathBreakdown(site.id, window),
@@ -365,6 +374,7 @@ async function loadSiteTrackingAnalyticsFullImpl(
     listClientBreakdown(site.id, window, "browser"),
     listTopUtmCampaignsFromHits(site.id, window),
     listTopUtmTermsFromHits(site.id, window),
+    countSiteConversionVisitors(site.id, window),
   ]);
 
   const byPlatform: SiteTrackingAnalytics["byPlatform"] = {
@@ -374,7 +384,12 @@ async function loadSiteTrackingAnalyticsFullImpl(
     none: { attribution: noneAttribution, eventsByName: noneEvents },
   };
 
-  const overview = buildTrafficOverview(window, rows, eventsByName);
+  const overview = buildTrafficOverview(
+    window,
+    rows,
+    eventsByName,
+    conversionVisitors,
+  );
   const eventPlatformMix = mixEventPlatforms(eventsByName, eventPlatform);
   const axisDays = axisDaysFor(window);
   const eventTrend = buildEventTrend(

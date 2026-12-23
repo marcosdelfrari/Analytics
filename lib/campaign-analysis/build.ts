@@ -167,12 +167,22 @@ function trackedVisits(
     .reduce((sum, row) => sum + row.pageviews, 0);
 }
 
+function contactVisitors(contactActions: ContactActionRow[]) {
+  const ids = new Set(
+    contactActions
+      .map((item) => item.visitorId?.trim())
+      .filter((id): id is string => Boolean(id)),
+  );
+  if (ids.size > 0) return ids.size;
+  return contactActions.length > 0 ? contactActions.length : 0;
+}
+
 function contactActionCount(
   tracking: SiteTrackingAnalytics | null,
   campaign: string,
   contactActions: ContactActionRow[],
 ) {
-  if (contactActions.length > 0) return contactActions.length;
+  if (contactActions.length > 0) return contactVisitors(contactActions);
   if (!tracking?.ready) return null;
   return tracking.byPlatform.google.attribution
     .filter((row) => campaignsMatch(campaign, row.campaign))
@@ -184,13 +194,8 @@ function countByKind(contacts: ContactActionRow[], kind: ContactActionRow["kind"
 }
 
 function uniqueVisitors(contacts: ContactActionRow[]) {
-  const ids = new Set(
-    contacts
-      .map((item) => item.attribution.find(([key]) => key === "visitorId")?.[1])
-      .filter(Boolean),
-  );
-  if (ids.size > 0) return ids.size;
-  return contacts.length > 0 ? contacts.length : null;
+  const count = contactVisitors(contacts);
+  return count > 0 ? count : null;
 }
 
 function actionDateLabel(contacts: ContactActionRow[]) {

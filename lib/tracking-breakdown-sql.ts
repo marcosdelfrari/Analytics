@@ -6,6 +6,9 @@ import {
   type TrackingWindow,
 } from "@/lib/report-period";
 import {
+  applyConversionVisitorCountsToEventRows,
+  sqlCountDistinctSiteConversions,
+  sqlHitConversionVisitorKey,
   sqlHitIsSiteConversion,
 } from "@/lib/tracking-events";
 import {
@@ -143,7 +146,7 @@ async function attributionFromHitsForOrigin(
       ${SQL_HIT_UTM_CONTENT} AS content,
       COUNT(*) FILTER (WHERE kind = 'pageview')::bigint AS pageviews,
       COUNT(*) FILTER (WHERE kind = 'event')::bigint AS events,
-      COUNT(*) FILTER (WHERE ${SQL_HIT_CONVERSION})::bigint AS conversions
+      ${sqlCountDistinctSiteConversions()}::bigint AS conversions
     FROM tracking.mov_hit
     WHERE site_id = $1
       AND created_at >= $2
@@ -152,7 +155,7 @@ async function attributionFromHitsForOrigin(
     GROUP BY 1, 2, 3, 4, 5
     ORDER BY (
       COUNT(*) FILTER (WHERE kind = 'pageview')
-      + COUNT(*) FILTER (WHERE ${SQL_HIT_CONVERSION})
+      + ${sqlCountDistinctSiteConversions()}
     ) DESC
     LIMIT 50`,
     siteId,
@@ -326,7 +329,7 @@ export async function listClientBreakdown(
       to,
     ),
     prisma.$queryRawUnsafe<{ label: string; conversions: bigint }[]>(
-      `SELECT ${column} AS label, COUNT(*)::bigint AS conversions
+      `SELECT ${column} AS label, COUNT(DISTINCT ${sqlHitConversionVisitorKey()})::bigint AS conversions
        FROM tracking.mov_hit
        WHERE site_id = $1
          AND created_at >= $2
@@ -374,7 +377,7 @@ export async function listPathBreakdown(siteId: string, window: TrackingWindow) 
       LIMIT 25
     `,
     prisma.$queryRawUnsafe<{ path: string; conversions: bigint }[]>(
-      `SELECT path, COUNT(*)::bigint AS conversions
+      `SELECT path, COUNT(DISTINCT ${sqlHitConversionVisitorKey()})::bigint AS conversions
        FROM tracking.mov_hit
        WHERE site_id = $1
          AND created_at >= $2
@@ -536,7 +539,7 @@ async function listTopUtmFieldFromHits(
     `SELECT
       ${sqlField} AS label,
       COUNT(*) FILTER (WHERE kind = 'pageview')::bigint AS pageviews,
-      COUNT(*) FILTER (WHERE ${SQL_HIT_CONVERSION})::bigint AS conversions
+      ${sqlCountDistinctSiteConversions()}::bigint AS conversions
     FROM tracking.mov_hit
     WHERE site_id = $1
       AND created_at >= $2
@@ -544,7 +547,7 @@ async function listTopUtmFieldFromHits(
       AND ${sqlField} <> $4
     GROUP BY 1
     ORDER BY
-      COUNT(*) FILTER (WHERE ${SQL_HIT_CONVERSION}) DESC,
+      ${sqlCountDistinctSiteConversions()} DESC,
       COUNT(*) FILTER (WHERE kind = 'pageview') DESC
     LIMIT $5`,
     siteId,
@@ -575,6 +578,77 @@ export function listTopUtmTermsFromHits(
   limit = 8,
 ) {
   return listTopUtmFieldFromHits(siteId, window, "term", limit);
+}
+
+async function conversionVisitorsByEventNameQuery(
+  siteId: string,
+  window: TrackingWindow,
+  origin?: TrackingMediaOrigin,
+) {
+  const { from, to } = bounds(window);
+  const createdFrom = dateKeyToUtc(from);
+  const createdToExclusive = dateKeyToUtc(addDaysToKey(to, 1));
+  const originSql = origin
+    ? `AND ${sqlHitSourceMatchesMediaOrigin(origin)}`
+    : "";
+
+  const rows = await prisma.$queryRawUnsafe<EventRow[]>(
+    `SELECT LOWER(TRIM(name)) AS name,
+       COUNT(DISTINCT ${sqlHitConversionVisitorKey()})::bigint AS count
+     FROM tracking.mov_hit
+     WHERE site_id = $1
+       AND created_at >= $2
+       AND created_at < $3
+       AND ${SQL_HIT_CONVERSION}
+       ${originSql}
+     GROUP BY 1
+     ORDER BY count DESC`,
+    siteId,
+    createdFrom,
+    createdToExclusive,
+  );
+
+  return new Map(rows.map((row) => [row.name, Number(row.count)]));
+}
+
+export async function countSiteConversionVisitors(
+  siteId: string,
+  window: TrackingWindow,
+  origin?: TrackingMediaOrigin,
+) {
+  const { from, to } = bounds(window);
+  const createdFrom = dateKeyToUtc(from);
+  const createdToExclusive = dateKeyToUtc(addDaysToKey(to, 1));
+  const originSql = origin
+    ? `AND ${sqlHitSourceMatchesMediaOrigin(origin)}`
+    : "";
+
+  const rows = await prisma.$queryRawUnsafe<{ count: bigint }[]>(
+    `SELECT ${sqlCountDistinctSiteConversions()}::bigint AS count
+     FROM tracking.mov_hit
+     WHERE site_id = $1
+       AND created_at >= $2
+       AND created_at < $3
+       ${originSql}`,
+    siteId,
+    createdFrom,
+    createdToExclusive,
+  );
+  return Number(rows[0]?.count ?? 0);
+}
+
+export async function listEventBreakdownWithConversionVisitors(
+  siteId: string,
+  window: TrackingWindow,
+  origin?: TrackingMediaOrigin,
+) {
+  const [rows, visitorsByName] = await Promise.all([
+    origin
+      ? listEventBreakdownForPlatform(siteId, origin, window)
+      : listEventBreakdownFromHits(siteId, window),
+    conversionVisitorsByEventNameQuery(siteId, window, origin),
+  ]);
+  return applyConversionVisitorCountsToEventRows(rows, visitorsByName);
 }
 
 export async function listPathFlowBreakdown(

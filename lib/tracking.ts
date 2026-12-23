@@ -270,11 +270,13 @@ export async function listDailyMetrics(
 }
 
 export {
+  countSiteConversionVisitors,
   listAttributionBreakdownFromHits,
   listAttributionForPlatform,
   listClientBreakdown,
   listEventBreakdownForPlatform,
   listEventBreakdownFromHits,
+  listEventBreakdownWithConversionVisitors,
   listEventDailySeries,
   listEventPlatformBreakdown,
   listPathBreakdown,

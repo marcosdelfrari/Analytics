@@ -15,6 +15,65 @@ export function sqlHitIsSiteConversion() {
   return `(kind = 'event' AND LOWER(TRIM(name)) IN (${names}))`;
 }
 
+/** Chave estável do visitante em SQL (fallback no id do hit sem `visitor_id`). */
+export function sqlHitConversionVisitorKey() {
+  return `COALESCE(NULLIF(TRIM(visitor_id), ''), id::text)`;
+}
+
+/** Conversões do site = visitantes distintos que dispararam o evento no escopo. */
+export function sqlCountDistinctSiteConversions() {
+  return `COUNT(DISTINCT ${sqlHitConversionVisitorKey()}) FILTER (WHERE ${sqlHitIsSiteConversion()})`;
+}
+
+export function siteConversionVisitorKey(
+  visitorId: string | null | undefined,
+  hitId: string,
+) {
+  const trimmed = visitorId?.trim();
+  return trimmed ? trimmed : hitId;
+}
+
+type ConversionVisitorHit = {
+  id: string;
+  name: string;
+  kind: string;
+  visitorId: string | null;
+};
+
+/** Conta visitantes únicos com conversão do site (período/lista já filtrados). */
+export function countDistinctSiteConversionVisitors(
+  hits: ConversionVisitorHit[],
+) {
+  const keys = new Set<string>();
+  for (const hit of hits) {
+    if (hit.kind === "pageview" || !isSiteConversionEvent(hit.name)) continue;
+    keys.add(siteConversionVisitorKey(hit.visitorId, hit.id));
+  }
+  return keys.size;
+}
+
+/** Conta visitantes únicos em uma lista de hits de evento (ex.: histórico de um evento). */
+export function countDistinctVisitorsForEventHits(
+  hits: Array<{ id: string; visitorId: string | null }>,
+) {
+  const keys = new Set<string>();
+  for (const hit of hits) {
+    keys.add(siteConversionVisitorKey(hit.visitorId, hit.id));
+  }
+  return keys.size;
+}
+
+export function applyConversionVisitorCountsToEventRows(
+  rows: { name: string; count: number }[],
+  visitorsByEventName: Map<string, number>,
+) {
+  return rows.map((row) => {
+    if (!isSiteConversionEvent(row.name)) return row;
+    const visitors = visitorsByEventName.get(row.name.trim().toLowerCase());
+    return visitors != null ? { ...row, count: visitors } : row;
+  });
+}
+
 export function conversionRatePercent(
   pageviews: number,
   conversions: number,
